@@ -5,8 +5,6 @@ import {
   compatibilityReference,
   resolveDonorArgs,
   resolveDraftArgs,
-  ensureDisclaimer,
-  isSmallTalk,
   stripAiDashes,
   stripDisclaimer,
   summarizeDonors,
@@ -194,14 +192,9 @@ Deno.serve(async (req) => {
     `Talk like a helpful person, not a chatbot. Greet someone back before anything else when they ` +
     `greet you, and keep small talk to a sentence. Never open with "Sure", "Certainly" or "Of ` +
     `course", and never use an em dash or en dash; write two sentences or use a comma instead. ` +
-    // The chat already carries a permanent "Informational only, not medical
-    // advice" line under the input in both apps, so repeating it every turn is
-    // noise that trains people to stop reading it.
-    `Close with a short reminder that this is informational only and not medical advice whenever you ` +
-    `have answered anything about health or blood: eligibility, deferrals, preparation, aftercare, ` +
-    `or which blood groups can give to which. Leave it off greetings, thanks, other small talk, and ` +
-    `anything to do with drafting or posting a request, because no health question was asked. The ` +
-    `app shows that notice under the chat at all times, so repeating it on a hello is noise.` +
+    // The app carries a permanent "informational only, not medical advice" line
+    // under the chat, so the assistant is not asked to repeat it; any that slips
+    // through is stripped from the reply below.
     (canCreateRequests
       ? ` Today's date is ${today}. When the user wants to post a request for blood, gather the ` +
         `patient's name and blood group, the hospital, its city and street address, the date and ` +
@@ -283,11 +276,10 @@ Deno.serve(async (req) => {
       // whole request if the model tries to call a tool anyway ("Tool choice is
       // none, but model called a tool"), which surfaced as an intermittent 502,
       // so it gets told in words that the lookup is already done.
-      // The tone and disclaimer rules live in the first system message, and the
-      // model half forgets them by this pass: it opened drafting replies with
-      // "Sure," and closed them with a medical disclaimer nobody had asked for.
-      // Restating the two that kept slipping is cheaper than post-processing the
-      // prose, and it fixes the cause rather than the symptom.
+      // The tone rules live in the first system message, and the model half
+      // forgets them by this pass: it opened drafting replies with "Sure,".
+      // Restating the ones that kept slipping is cheaper than post-processing
+      // the prose, and it fixes the cause rather than the symptom.
       chat.push({
         role: 'system',
         content:
@@ -295,43 +287,19 @@ Deno.serve(async (req) => {
           'tool. Do not open with "Sure", "Certainly" or "Of course", and do not use an em dash. ' +
           'If a draft card was prepared, tell the user in one short sentence to look it over and ' +
           'press Confirm. Do not list the details back to them, the card already shows them, and ' +
-          'do not say the request has been posted, because it has not. ' +
-          'If this turn was about drafting or posting a request rather than a health question, ' +
-          'leave off the not-medical-advice line.',
+          'do not say the request has been posted, because it has not.',
       });
       completion = await callGroq(groqKey, chat, null);
     }
 
-    // The prompt asks for all three of these and the model complies most of the
-    // time. "Most of the time" is not a standard you can ship, so the tics that
-    // survived the asking get removed here instead. The disclaimer is only
-    // dropped when the user said nothing but hello: a health question keeps it,
-    // however casually it was phrased.
+    // The prompt asks the model to skip both of these and it complies most of
+    // the time. "Most of the time" is not a standard you can ship, so the tics
+    // that survive the asking get removed here: the em dashes it reaches for,
+    // and the not-medical-advice line the app already shows under the chat.
     const raw: string = completion.choices?.[0]?.message?.content ?? 'No response received.';
     const lang = locale === 'ar' ? 'ar' : 'en';
-    let reply = stripAiDashes(raw, lang);
+    const reply = stripDisclaimer(stripAiDashes(raw, lang));
 
-    // Whether the not-medical-advice line belongs on this turn is decided here,
-    // from what the turn actually did, rather than left to the model. Asked
-    // nicely it got this right about nine times in ten and flipped both ways
-    // between runs of the same eval case: adding the line to a greeting, then
-    // dropping it from an answer about who can safely donate to an O- patient.
-    // On a health app the tenth time is the one that matters.
-    const lastUserMessage = [...messages].reverse().find((m) => m.role !== 'assistant')?.text ?? '';
-    // Attempted counts, not just succeeded. A call the resolver turned down for
-    // a missing blood group is still a drafting turn, and the reply to it is
-    // "which blood group is it?", which is not health advice either.
-    const draftingTurn = toolsUsed.includes('draft_donation_request');
-    const lookupOnly = toolsUsed.includes('find_compatible_donors') && !draftingTurn;
-
-    if (draftingTurn || isSmallTalk(lastUserMessage)) {
-      // Nothing health-related was answered: a card to confirm, or a hello.
-      reply = stripDisclaimer(reply);
-    } else if (!lookupOnly) {
-      // Everything else this assistant answers is eligibility or compatibility.
-      // A donor count is neither, so it is left however the model wrote it.
-      reply = ensureDisclaimer(reply, lang);
-    }
     return json({ reply, toolsUsed, draft });
   } catch (err) {
     return json({ error: String(err instanceof Error ? err.message : err) }, 502);

@@ -3,9 +3,7 @@ import {
   DRAFT_REQUEST_TOOL,
   TOOLS,
   compatibilityReference,
-  ensureDisclaimer,
   governorateForCity,
-  isSmallTalk,
   resolveDonorArgs,
   resolveDraftArgs,
   stripAiDashes,
@@ -67,26 +65,6 @@ describe('find_compatible_donors tool schema', () => {
   });
 });
 
-describe('isSmallTalk', () => {
-  it('recognises a bare greeting or thanks in either language', () => {
-    for (const text of ['hey', 'Hi!', 'hello', 'thanks!', 'Thank you.', 'good morning', 'شكرا']) {
-      expect(isSmallTalk(text)).toBe(true);
-    }
-  });
-
-  // The whole point of anchoring it. These are health questions with a hello
-  // stuck on the front and must keep their disclaimer.
-  it('does not treat a question as small talk just because it opens with hello', () => {
-    for (const text of [
-      'hey can I donate after a tattoo?',
-      'hi, who can donate to O-?',
-      'thanks, and can I donate today?',
-    ]) {
-      expect(isSmallTalk(text)).toBe(false);
-    }
-  });
-});
-
 describe('stripDisclaimer', () => {
   it('removes the closing not-medical-advice sentence', () => {
     expect(
@@ -114,32 +92,6 @@ describe('stripDisclaimer', () => {
     expect(
       stripDisclaimer('You should wait four weeks. Not medical advice.'),
     ).toBe('You should wait four weeks.');
-  });
-});
-
-describe('ensureDisclaimer', () => {
-  it('appends the line when the model forgot it', () => {
-    expect(ensureDisclaimer('You should wait four weeks.')).toBe(
-      'You should wait four weeks. This is informational only and not medical advice.',
-    );
-  });
-
-  it('leaves the model own wording alone rather than doubling up', () => {
-    const own = 'You should wait four weeks. Just a reminder, this is not medical advice.';
-    expect(ensureDisclaimer(own)).toBe(own);
-  });
-
-  it('appends the Arabic line for an Arabic reply', () => {
-    expect(ensureDisclaimer('انتظر أربعة أسابيع.', 'ar')).toBe(
-      'انتظر أربعة أسابيع. هذه معلومات عامة وليست نصيحة طبية.',
-    );
-  });
-
-  // Whether the line appears is decided from the turn, so appending then
-  // stripping has to be safe in either order.
-  it('round-trips with stripDisclaimer', () => {
-    const answer = 'You should wait four weeks.';
-    expect(stripDisclaimer(ensureDisclaimer(answer))).toBe(answer);
   });
 });
 

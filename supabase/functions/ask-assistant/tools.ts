@@ -35,16 +35,6 @@ export function stripAiDashes(text: string, locale = 'en'): string {
     .replace(/\s*[—–]\s*/g, comma);
 }
 
-// Deliberately anchored at both ends, so it only fires when the whole message is
-// a greeting. "hey can I donate after a tattoo" is a health question wearing a
-// hello and must keep its disclaimer.
-const SMALL_TALK =
-  /^(hi+|hey+|hello|yo|hiya|good (morning|afternoon|evening)|thanks?|thank you|thx|ok(ay)?|cool|nice|bye|goodbye|salam|salaam|مرحبا|السلام عليكم|شكرا|شكرًا|أهلا|اهلا|صباح الخير|مساء الخير)[\s!.,?]*$/i;
-
-export function isSmallTalk(text: string): boolean {
-  return SMALL_TALK.test(text.trim());
-}
-
 // Matches the closing sentence only, in either language. The Arabic question
 // mark is its own character, so leaving it out of the sentence boundary made
 // this swallow the sentence before the disclaimer as well.
@@ -53,35 +43,14 @@ export function isSmallTalk(text: string): boolean {
 const DISCLAIMER_SENTENCE =
   /\s*[^.!?؟]*(?:\b(?:medical advice|informational only|not a substitute)\b|نصيحة طبية|للعلم فقط)[^.!?؟]*[.!?؟]*\s*$/i;
 
-// The prompt says to leave the not-medical-advice line off greetings, and the
-// model obeys most of the time. It slipped on "hey" often enough that the eval
-// case for it went from passing to failing between runs, and an intermittent
-// answer is worse than a consistently wrong one.
+// The app carries a permanent "informational only, not medical advice" line
+// under the chat in both apps, so the assistant never repeats it inline. The
+// model still volunteers one now and then, so it is stripped off the tail of
+// every reply rather than trusted to stay away.
 export function stripDisclaimer(text: string): string {
   const stripped = text.replace(DISCLAIMER_SENTENCE, '').trim();
   // If the disclaimer was the entire reply there is nothing to show instead.
   return stripped || text;
-}
-
-export function hasDisclaimer(text: string): boolean {
-  return DISCLAIMER_SENTENCE.test(text);
-}
-
-const DISCLAIMER = {
-  en: 'This is informational only and not medical advice.',
-  ar: 'هذه معلومات عامة وليست نصيحة طبية.',
-};
-
-// The other half of the same problem. Told to close health answers with the
-// not-medical-advice line the model does it about nine times in ten, and the
-// tenth is the one that matters, on an app that answers questions about who may
-// safely give blood. Whether the line appears is decided by the caller from the
-// turn it just handled, not by the model remembering.
-export function ensureDisclaimer(text: string, locale = 'en'): string {
-  if (hasDisclaimer(text)) return text;
-  const trimmed = text.trim();
-  const line = locale === 'ar' ? DISCLAIMER.ar : DISCLAIMER.en;
-  return trimmed ? `${trimmed} ${line}` : line;
 }
 
 export function compatibilityReference(): string {

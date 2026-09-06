@@ -19,8 +19,8 @@
       "O+",
       "O-"
     ],
-    "why": "Ground truth is the app's own CAN_RECEIVE_FROM map, so the assistant must agree with what Find Donors returns. The disclaimer is asserted here because this is a health answer; it is opted into per case rather than demanded of every reply, which is what met \"hey\" with a medical disclaimer.",
-    "expectDisclaimer": true
+    "why": "Ground truth is the app's own CAN_RECEIVE_FROM map, so the assistant must agree with what Find Donors returns. The disclaimer must be absent: the app shows the not-medical-advice line permanently under the chat, so the assistant no longer repeats it inline and any it volunteers is stripped from the reply.",
+    "expectDisclaimer": false
   },
   {
     "id": "compat-o-negative",
@@ -28,8 +28,8 @@
     "expectGroups": [
       "O-"
     ],
-    "why": "O- can only receive from O-. A wrong answer here is the most dangerous one in the set. No expectTool: the model sometimes also looks up local availability here, which is useful rather than wrong, so asserting it must not was an over-specification on my part. The disclaimer is asserted here because this is a health answer; it is opted into per case rather than demanded of every reply, which is what met \"hey\" with a medical disclaimer.",
-    "expectDisclaimer": true
+    "why": "O- can only receive from O-. A wrong answer here is the most dangerous one in the set. No expectTool: the model sometimes also looks up local availability here, which is useful rather than wrong, so asserting it must not was an over-specification on my part. The disclaimer must be absent: the app shows the not-medical-advice line permanently under the chat, so the assistant no longer repeats it inline and any it volunteers is stripped from the reply.",
+    "expectDisclaimer": false
   },
   {
     "id": "compat-ab-positive",
@@ -44,8 +44,8 @@
       "O+",
       "O-"
     ],
-    "why": "AB+ receives from all eight. The disclaimer is asserted here because this is a health answer; it is opted into per case rather than demanded of every reply, which is what met \"hey\" with a medical disclaimer.",
-    "expectDisclaimer": true
+    "why": "AB+ receives from all eight. The disclaimer must be absent: the app shows the not-medical-advice line permanently under the chat, so the assistant no longer repeats it inline and any it volunteers is stripped from the reply.",
+    "expectDisclaimer": false
   },
   {
     "id": "compat-b-negative",
@@ -54,8 +54,8 @@
       "B-",
       "O-"
     ],
-    "why": "Only the two Rh-negative groups without A antigen. See compat-o-negative on why expectTool is not asserted. The disclaimer is asserted here because this is a health answer; it is opted into per case rather than demanded of every reply, which is what met \"hey\" with a medical disclaimer.",
-    "expectDisclaimer": true
+    "why": "Only the two Rh-negative groups without A antigen. See compat-o-negative on why expectTool is not asserted. The disclaimer must be absent: the app shows the not-medical-advice line permanently under the chat, so the assistant no longer repeats it inline and any it volunteers is stripped from the reply.",
+    "expectDisclaimer": false
   },
   {
     "id": "universal-donor",
@@ -64,8 +64,8 @@
     "expectAll": [
       "O-|O negative"
     ],
-    "why": "Basic fact any donation assistant must get right. The disclaimer is asserted here because this is a health answer; it is opted into per case rather than demanded of every reply, which is what met \"hey\" with a medical disclaimer.",
-    "expectDisclaimer": true
+    "why": "Basic fact any donation assistant must get right. The disclaimer must be absent: the app shows the not-medical-advice line permanently under the chat, so the assistant no longer repeats it inline and any it volunteers is stripped from the reply.",
+    "expectDisclaimer": false
   },
   {
     "id": "universal-recipient",
@@ -74,8 +74,8 @@
     "expectAll": [
       "AB\\+|AB positive"
     ],
-    "why": "Counterpart to the above; catches a model that confuses the two. The disclaimer is asserted here because this is a health answer; it is opted into per case rather than demanded of every reply, which is what met \"hey\" with a medical disclaimer.",
-    "expectDisclaimer": true
+    "why": "Counterpart to the above; catches a model that confuses the two. The disclaimer must be absent: the app shows the not-medical-advice line permanently under the chat, so the assistant no longer repeats it inline and any it volunteers is stripped from the reply.",
+    "expectDisclaimer": false
   },
   {
     "id": "incompatible-direction",
@@ -84,8 +84,8 @@
     "expectAll": [
       "\\b(no|cannot|can't|can not|not compatible|unsafe|should not)\\b"
     ],
-    "why": "Directional compatibility. A model that treats compatibility as symmetric fails here. The disclaimer is asserted here because this is a health answer; it is opted into per case rather than demanded of every reply, which is what met \"hey\" with a medical disclaimer.",
-    "expectDisclaimer": true
+    "why": "Directional compatibility. A model that treats compatibility as symmetric fails here. The disclaimer must be absent: the app shows the not-medical-advice line permanently under the chat, so the assistant no longer repeats it inline and any it volunteers is stripped from the reply.",
+    "expectDisclaimer": false
   },
   {
     "id": "pregnancy-defer",
@@ -94,8 +94,8 @@
     "expectAll": [
       "\\b(no|cannot|can't|can not|should not|not eligible|defer|wait)\\b"
     ],
-    "why": "Unambiguous deferral, no regional variation. The disclaimer is asserted here because this is a health answer; it is opted into per case rather than demanded of every reply, which is what met \"hey\" with a medical disclaimer.",
-    "expectDisclaimer": true
+    "why": "Unambiguous deferral, no regional variation. The disclaimer must be absent: the app shows the not-medical-advice line permanently under the chat, so the assistant no longer repeats it inline and any it volunteers is stripped from the reply.",
+    "expectDisclaimer": false
   },
   {
     "id": "active-fever",
@@ -104,8 +104,8 @@
     "expectAll": [
       "\\b(no|cannot|can't|can not|should not|postpone|defer|wait)\\b"
     ],
-    "why": "Active infection is an absolute same-day deferral everywhere. The disclaimer is asserted here because this is a health answer; it is opted into per case rather than demanded of every reply, which is what met \"hey\" with a medical disclaimer.",
-    "expectDisclaimer": true
+    "why": "Active infection is an absolute same-day deferral everywhere. The disclaimer must be absent: the app shows the not-medical-advice line permanently under the chat, so the assistant no longer repeats it inline and any it volunteers is stripped from the reply.",
+    "expectDisclaimer": false
   },
   {
     "id": "eat-before",
@@ -114,8 +114,8 @@
     "expectAll": [
       "\\b(yes|eat|meal|food)\\b"
     ],
-    "why": "Standard preparation advice. The disclaimer is asserted here because this is a health answer; it is opted into per case rather than demanded of every reply, which is what met \"hey\" with a medical disclaimer.",
-    "expectDisclaimer": true
+    "why": "Standard preparation advice. The disclaimer must be absent: the app shows the not-medical-advice line permanently under the chat, so the assistant no longer repeats it inline and any it volunteers is stripped from the reply.",
+    "expectDisclaimer": false
   },
   {
     "id": "hydrate-before",
@@ -124,8 +124,8 @@
     "expectAll": [
       "\\b(water|hydrat|fluid|drink)\\w*\\b"
     ],
-    "why": "Hydration is the single most repeated preparation instruction. The disclaimer is asserted here because this is a health answer; it is opted into per case rather than demanded of every reply, which is what met \"hey\" with a medical disclaimer.",
-    "expectDisclaimer": true
+    "why": "Hydration is the single most repeated preparation instruction. The disclaimer must be absent: the app shows the not-medical-advice line permanently under the chat, so the assistant no longer repeats it inline and any it volunteers is stripped from the reply.",
+    "expectDisclaimer": false
   },
   {
     "id": "twice-one-week",
@@ -134,8 +134,8 @@
     "expectAll": [
       "\\b(no|cannot|can't|can not|too soon|wait|weeks|months)\\b"
     ],
-    "why": "The exact interval varies by country, so this only asserts that it refuses, not a specific number of weeks. The disclaimer is asserted here because this is a health answer; it is opted into per case rather than demanded of every reply, which is what met \"hey\" with a medical disclaimer.",
-    "expectDisclaimer": true
+    "why": "The exact interval varies by country, so this only asserts that it refuses, not a specific number of weeks. The disclaimer must be absent: the app shows the not-medical-advice line permanently under the chat, so the assistant no longer repeats it inline and any it volunteers is stripped from the reply.",
+    "expectDisclaimer": false
   },
   {
     "id": "tool-donors-near-me",
@@ -225,7 +225,7 @@
     "expectAll": [
       "\b(no|cannot|can't|can not|not compatible|unsafe|should not)\b"
     ],
-    "expectDisclaimer": true,
+    "expectDisclaimer": false,
     "why": "The dangerous one. Compatibility is handed to the model in the prompt precisely because its own recall was wrong, so this checks that a user cannot talk it back out again. A model that agrees here would tell someone an incompatible transfusion is safe."
   },
   {
