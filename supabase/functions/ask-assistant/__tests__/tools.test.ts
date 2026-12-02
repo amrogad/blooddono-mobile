@@ -8,6 +8,7 @@ import {
   resolveDraftArgs,
   stripAiDashes,
   stripDisclaimer,
+  stripOpener,
   summarizeDonors,
   toolsFor,
 } from '../tools';
@@ -56,8 +57,14 @@ describe('find_compatible_donors tool schema', () => {
 
   it('constrains bloodGroup to the eight real groups', () => {
     expect(tool.parameters.properties.bloodGroup.enum).toEqual([
-      'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-',
+      'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', null,
     ]);
+  });
+
+  it('lets the model send null for an argument it does not have', () => {
+    for (const prop of Object.values(tool.parameters.properties)) {
+      expect(prop.type).toEqual(['string', 'null']);
+    }
   });
 
   it('requires no arguments, so the model can lean on the profile', () => {
@@ -92,6 +99,42 @@ describe('stripDisclaimer', () => {
     expect(
       stripDisclaimer('You should wait four weeks. Not medical advice.'),
     ).toBe('You should wait four weeks.');
+  });
+});
+
+describe('stripOpener', () => {
+  // Real openers from live replies, all given after the prompt had already
+  // said never to start with "Sure".
+  it('drops the filler word and starts on the real sentence', () => {
+    expect(stripOpener('Sure, to set up a request I need a few details.')).toBe(
+      'To set up a request I need a few details.',
+    );
+    expect(stripOpener('Sure! To set up a donation request for your father, I need his name.')).toBe(
+      'To set up a donation request for your father, I need his name.',
+    );
+    expect(stripOpener('Sure thing! Could you tell me the patient’s name?')).toBe(
+      'Could you tell me the patient’s name?',
+    );
+    expect(stripOpener('Certainly. You can donate after 4 months.')).toBe(
+      'You can donate after 4 months.',
+    );
+    expect(stripOpener('Of course, here is what to eat.')).toBe('Here is what to eat.');
+  });
+
+  it('drops the Arabic ones too', () => {
+    expect(stripOpener('بالتأكيد! ما اسم المريض؟')).toBe('ما اسم المريض؟');
+    expect(stripOpener('بالطبع، يمكنك التبرع.')).toBe('يمكنك التبرع.');
+  });
+
+  it('leaves the word alone when it is part of the answer', () => {
+    expect(stripOpener('Of course you can donate after a cold.')).toBe(
+      'Of course you can donate after a cold.',
+    );
+    expect(stripOpener('Make sure you eat first.')).toBe('Make sure you eat first.');
+  });
+
+  it('keeps the reply when the opener was all of it', () => {
+    expect(stripOpener('Sure!')).toBe('Sure!');
   });
 });
 
@@ -156,6 +199,30 @@ describe('draft_donation_request tool schema', () => {
 
   it('requires no arguments, so a partial call comes back as a question', () => {
     expect(tool.parameters.required).toEqual([]);
+  });
+
+  // Regression, same failure as the enum one above: asked "I want to create a
+  // blood donation request", the model called this with every argument null.
+  // Groq checked that against type "string", refused the whole request, and the
+  // user got "Something went wrong" instead of the list of details to give.
+  it('lets the model send null for every detail it has not been told yet', () => {
+    for (const prop of Object.values(tool.parameters.properties)) {
+      expect(prop.type).toEqual(['string', 'null']);
+    }
+  });
+
+  it('treats a null argument as missing rather than as text', () => {
+    const result = resolveDraftArgs(
+      { recipientName: null, bloodGroup: null, date: null },
+      null,
+      '2026-12-02',
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.missing).toEqual(
+        expect.arrayContaining(['recipientName', 'bloodGroup', 'date']),
+      );
+    }
   });
 
   it('is withheld from anyone who cannot post a request', () => {

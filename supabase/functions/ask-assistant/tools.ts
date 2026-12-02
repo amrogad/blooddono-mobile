@@ -35,6 +35,18 @@ export function stripAiDashes(text: string, locale = 'en'): string {
     .replace(/\s*[—–]\s*/g, comma);
 }
 
+// Both prompts forbid opening with "Sure", and replies still began "Sure!",
+// "Sure thing!" and "Sure, to set up a request..." in live runs. Same call as
+// the dashes: enforced here. Only a filler word followed by punctuation goes,
+// so "Of course you can donate" keeps its meaning.
+const OPENER = /^\s*(?:sure(?: thing)?|certainly|of course|absolutely|بالتأكيد|بالطبع)\s*[!.,،:]+\s*/i;
+
+export function stripOpener(text: string): string {
+  const rest = text.replace(OPENER, '');
+  if (!rest) return text;
+  return rest === text ? text : rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
 // Matches the closing sentence only, in either language. The Arabic question
 // mark is its own character, so leaving it out of the sentence boundary made
 // this swallow the sentence before the disclaimer as well.
@@ -67,6 +79,13 @@ export type Profile = {
 
 export type DonorRow = { blood_group: string };
 
+// Every argument also takes null. Asked to start a request, the model sometimes
+// calls the draft tool with each field set to null for "not told yet". Groq
+// checks arguments against the schema before this function sees them and
+// refused the whole request with a 400, so the user got "Something went wrong"
+// instead of the list of details to give. Null is read as missing either way.
+const OPTIONAL_TEXT = ['string', 'null'];
+
 export const DRAFT_REQUEST_TOOL = {
   type: 'function',
   function: {
@@ -81,7 +100,10 @@ export const DRAFT_REQUEST_TOOL = {
     parameters: {
       type: 'object',
       properties: {
-        recipientName: { type: 'string', description: 'Name of the patient who needs the blood.' },
+        recipientName: {
+          type: OPTIONAL_TEXT,
+          description: 'Name of the patient who needs the blood.',
+        },
         // Deliberately not an enum, unlike the donor lookup. This tool is built
         // to be called with gaps so the missing fields come back as a question,
         // and a model with no blood group to give sends "". Groq validates enums
@@ -89,32 +111,38 @@ export const DRAFT_REQUEST_TOOL = {
         // instead of being asked which group. resolveDraftArgs checks the value
         // against BLOOD_GROUPS anyway, so nothing invalid reaches the card.
         bloodGroup: {
-          type: 'string',
+          type: OPTIONAL_TEXT,
           description:
             "The patient's blood group, one of " +
             BLOOD_GROUPS.join(', ') +
             ". Never assume the user's own group. Leave it out if you have not been told it.",
         },
-        hospitalName: { type: 'string', description: 'Hospital where the donation happens.' },
+        hospitalName: {
+          type: OPTIONAL_TEXT,
+          description: 'Hospital where the donation happens.',
+        },
         governorate: {
-          type: 'string',
+          type: OPTIONAL_TEXT,
           description: 'Governorate. Omit to derive it from the city.',
         },
-        city: { type: 'string', description: "City of the hospital. Defaults to the user's city." },
-        address: { type: 'string', description: 'Street address of the hospital.' },
+        city: {
+          type: OPTIONAL_TEXT,
+          description: "City of the hospital. Defaults to the user's city.",
+        },
+        address: { type: OPTIONAL_TEXT, description: 'Street address of the hospital.' },
         date: {
-          type: 'string',
+          type: OPTIONAL_TEXT,
           description:
             'Date needed as YYYY-MM-DD, today or later. Resolve wording like "tomorrow" ' +
             "against today's date given in your instructions.",
         },
-        time: { type: 'string', description: 'Time needed as HH:MM on a 24-hour clock.' },
+        time: { type: OPTIONAL_TEXT, description: 'Time needed as HH:MM on a 24-hour clock.' },
         // Left to the model to write and it would ask for a note the user had
         // already given, in different words, roughly half the time. Summarising
         // what they said is not inventing anything; asking again is just a turn
         // wasted on somebody in a hurry.
         message: {
-          type: 'string',
+          type: OPTIONAL_TEXT,
           description:
             'Short note for donors saying why the blood is needed. Write it yourself from ' +
             'what the user already told you, in their words. Only ask for one if they gave ' +
@@ -141,16 +169,16 @@ export const TOOLS = [
         type: 'object',
         properties: {
           bloodGroup: {
-            type: 'string',
-            enum: BLOOD_GROUPS,
+            type: OPTIONAL_TEXT,
+            enum: [...BLOOD_GROUPS, null],
             description: "The patient's blood group. Omit to use the signed-in user's own group.",
           },
           governorate: {
-            type: 'string',
+            type: OPTIONAL_TEXT,
             description: "Governorate to search. Omit to use the signed-in user's governorate.",
           },
           city: {
-            type: 'string',
+            type: OPTIONAL_TEXT,
             description: "City to search. Omit to use the signed-in user's city.",
           },
         },

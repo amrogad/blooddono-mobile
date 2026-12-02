@@ -7,6 +7,7 @@ import {
   resolveDraftArgs,
   stripAiDashes,
   stripDisclaimer,
+  stripOpener,
   summarizeDonors,
   toolsFor,
 } from './tools.ts';
@@ -174,7 +175,11 @@ Deno.serve(async (req) => {
       `${[profile?.city, profile?.governorate].filter(Boolean).join(', ') || 'Egypt'}. `
     : `The user is not signed in, so you do not know their blood group or city. ` +
       `If a question needs either one, ask for it before calling any tool. ` +
-      `Do not tell them to sign in unless they ask how to save something. `;
+      // Without this the model offered a signed-out visitor to "set up" a
+      // request, collected the details, then had no way to draft one.
+      `You cannot draft or post a blood request for them. If they want to post one, say in one ` +
+      `sentence that they need to sign in first, then you can draft it with them. ` +
+      `Otherwise do not tell them to sign in unless they ask how to save something. `;
 
   const systemPrompt =
     `You are a blood donation eligibility assistant for BloodDono, used in Egypt. ` +
@@ -198,7 +203,11 @@ Deno.serve(async (req) => {
     (canCreateRequests
       ? ` Today's date is ${today}. When the user wants to post a request for blood, gather the ` +
         `patient's name and blood group, the hospital, its city and street address, the date and ` +
-        `time it is needed and a short note, then call draft_donation_request. That tool only ` +
+        `time it is needed and a short note, then call draft_donation_request. ` +
+        // It was asking people to type the date as YYYY-MM-DD and the time on a
+        // 24-hour clock, which is the tool's format, not something to put on them.
+        `Ask for the date and time in plain words and convert them yourself. Never mention a ` +
+        `format to the user: no YYYY-MM-DD, no HH:MM, no 24-hour clock. That tool only ` +
         `prepares a card for them to confirm; it does not post anything, so never tell the user ` +
         `their request has been created, sent or shared.`
       : ``) +
@@ -278,8 +287,8 @@ Deno.serve(async (req) => {
       // so it gets told in words that the lookup is already done.
       // The tone rules live in the first system message, and the model half
       // forgets them by this pass: it opened drafting replies with "Sure,".
-      // Restating the ones that kept slipping is cheaper than post-processing
-      // the prose, and it fixes the cause rather than the symptom.
+      // Restating the ones that kept slipping makes them rarer, and the
+      // clean-up after the reply catches what still gets through.
       chat.push({
         role: 'system',
         content:
@@ -292,16 +301,20 @@ Deno.serve(async (req) => {
       completion = await callGroq(groqKey, chat, null);
     }
 
-    // The prompt asks the model to skip both of these and it complies most of
-    // the time. "Most of the time" is not a standard you can ship, so the tics
-    // that survive the asking get removed here: the em dashes it reaches for,
-    // and the not-medical-advice line the app already shows under the chat.
+    // The prompt asks the model to skip these and it complies most of the
+    // time. "Most of the time" is not a standard you can ship, so the tics that
+    // survive the asking get removed here: the em dashes it reaches for, the
+    // "Sure!" it opens with, and the not-medical-advice line the app already
+    // shows under the chat.
     const raw: string = completion.choices?.[0]?.message?.content ?? 'No response received.';
     const lang = locale === 'ar' ? 'ar' : 'en';
-    const reply = stripDisclaimer(stripAiDashes(raw, lang));
+    const reply = stripDisclaimer(stripOpener(stripAiDashes(raw, lang)));
 
     return json({ reply, toolsUsed, draft });
   } catch (err) {
-    return json({ error: String(err instanceof Error ? err.message : err) }, 502);
+    // Groq's error body names the account and its billing tier, so it stays in
+    // the function logs and the app gets a plain failure.
+    console.error(err);
+    return json({ error: 'assistant_unavailable' }, 502);
   }
 });
