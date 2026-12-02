@@ -39,7 +39,8 @@ if (!URL_BASE || !ANON) {
 // The model writes "O‑negative" with U+2011, not an ASCII hyphen. Without this
 // the extractor silently found zero blood groups in answers that were entirely
 // correct, and the first run scored four good answers as failures.
-const normalizeDashes = (s) => s.replace(/[‐-―−]/g, '-');
+// The model writes curly apostrophes, so "can’t" has to match a can't pattern.
+const normalizeDashes = (s) => s.replace(/[‐-―−]/g, '-').replace(/[‘’]/g, "'");
 
 const GROUP_RE = /\b(?:AB|A|B|O)\s*(?:\+|-|positive|negative)/gi;
 
@@ -88,7 +89,10 @@ async function ask(token, question, attempt = 0) {
 
   if (!res.ok) {
     const detail = typeof data.error === 'string' ? data.error : JSON.stringify(data.error || data);
-    if (/rate_limit_exceeded|tokens per minute|TPM/i.test(detail) && attempt < 4) {
+    // The function no longer passes Groq's error text through, so a rate limit
+    // arrives as a plain assistant_unavailable. A real failure still fails, just
+    // after the retries.
+    if (/rate_limit_exceeded|tokens per minute|TPM|assistant_unavailable/i.test(detail) && attempt < 4) {
       await sleep(15000 * (attempt + 1));
       return ask(token, question, attempt + 1);
     }
