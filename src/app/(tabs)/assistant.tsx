@@ -15,8 +15,9 @@ import { Feather } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 
 import { useLocale } from '@/providers/LocaleProvider';
-import { askAssistant, Message } from '@/services/assistantService';
+import { askAssistant, DAILY_LIMIT, Message } from '@/services/assistantService';
 import { RequestDraftCard } from '@/components/RequestDraftCard';
+import { ReplyText } from '@/components/ReplyText';
 import { useThemedStyles } from '@/providers/ThemeProvider';
 import { spacing, radius, fonts, type, shadow } from '@/constants/theme';
 import type { ThemeColors } from '@/constants/theme';
@@ -36,10 +37,8 @@ export default function Assistant() {
       const trimmed = text.trim();
       if (!trimmed || loading) return;
 
-      const errText = t('assistant.error');
       const userMsg: Message = { role: 'user', text: trimmed };
-      const validHistory = messages.filter((m) => m.text !== errText);
-      const next = [...validHistory, userMsg];
+      const next = [...messages.filter((m) => !m.failed), userMsg];
       setMessages(next);
       setInput('');
       setLoading(true);
@@ -47,8 +46,10 @@ export default function Assistant() {
       try {
         const { reply, draft } = await askAssistant(next, locale);
         setMessages((prev) => [...prev, { role: 'assistant', text: reply, draft }]);
-      } catch {
-        setMessages((prev) => [...prev, { role: 'assistant', text: errText }]);
+      } catch (err) {
+        const limited = err instanceof Error && err.message === DAILY_LIMIT;
+        const errText = t(limited ? 'assistant.limit' : 'assistant.error');
+        setMessages((prev) => [...prev, { role: 'assistant', text: errText, failed: true }]);
       } finally {
         setLoading(false);
       }
@@ -67,9 +68,11 @@ export default function Assistant() {
     return (
       <View style={styles.row}>
         <View style={[styles.bubble, isUser ? styles.userBubble : styles.aiBubble]}>
-          <Text style={[styles.bubbleText, isUser ? styles.userText : styles.aiText]}>
-            {item.text}
-          </Text>
+          {isUser ? (
+            <Text style={[styles.bubbleText, styles.userText]}>{item.text}</Text>
+          ) : (
+            <ReplyText text={item.text} style={[styles.bubbleText, styles.aiText]} />
+          )}
         </View>
         {item.draft && !item.discarded && (
           <RequestDraftCard

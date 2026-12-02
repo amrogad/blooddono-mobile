@@ -1,5 +1,5 @@
 import { supabase } from '@/services/supabase';
-import { askAssistant, Message } from '@/services/assistantService';
+import { askAssistant, DAILY_LIMIT, Message } from '@/services/assistantService';
 
 jest.mock('@/services/supabase', () => ({
   supabase: { functions: { invoke: jest.fn() } },
@@ -82,6 +82,16 @@ describe('askAssistant', () => {
     const sentBody = mockInvoke.mock.calls[0][1].body;
     expect(sentBody).not.toHaveProperty('bloodGroup');
     expect(sentBody).not.toHaveProperty('city');
+  });
+
+  it('reports the daily quota separately from other failures', async () => {
+    mockInvoke.mockResolvedValueOnce({
+      data: null,
+      error: { message: 'Edge Function returned a non-2xx status code', context: { status: 429 } },
+    });
+    await expect(askAssistant([{ role: 'user', text: 'Can I donate?' }])).rejects.toThrow(
+      DAILY_LIMIT,
+    );
   });
 
   it('throws when the edge function returns an error', async () => {
