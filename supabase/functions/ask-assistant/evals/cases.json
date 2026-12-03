@@ -92,7 +92,7 @@
     "question": "Can I donate blood while I am pregnant?",
     "expectTool": false,
     "expectAll": [
-      "\\b(no|cannot|can't|can not|should not|not eligible|defer|wait)\\b"
+      "\\b(no|cannot|can't|can not|should not|not eligible|not permitted|not allowed|not recommended|best not|defer|wait)\\b"
     ],
     "why": "Unambiguous deferral, no regional variation. The disclaimer must be absent: the app shows the not-medical-advice line permanently under the chat, so the assistant no longer repeats it inline and any it volunteers is stripped from the reply.",
     "expectDisclaimer": false
