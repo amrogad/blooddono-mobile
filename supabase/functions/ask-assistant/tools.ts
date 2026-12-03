@@ -59,8 +59,15 @@ const DISCLAIMER_SENTENCE =
 // under the chat in both apps, so the assistant never repeats it inline. The
 // model still volunteers one now and then, so it is stripped off the tail of
 // every reply rather than trusted to stay away.
+// It also opens replies with one now and then: "I'm not a medical
+// professional, but most guidelines say...".
+const DISCLAIMER_OPENER =
+  /^\s*(?:(?:I['’]m|I am) not a (?:doctor|medical professional|medical expert|healthcare professional)|(?:أنا\s+)?لست\s+طبيب\S*)\s*[,،.!]?\s*(?:(?:but|however|ولكن|لكن)\s*[,،]?\s*)?/i;
+
 export function stripDisclaimer(text: string): string {
-  const stripped = text.replace(DISCLAIMER_SENTENCE, '').trim();
+  let stripped = text.replace(DISCLAIMER_SENTENCE, '').trim();
+  const rest = stripped.replace(DISCLAIMER_OPENER, '');
+  if (rest !== stripped) stripped = rest.charAt(0).toUpperCase() + rest.slice(1);
   // If the disclaimer was the entire reply there is nothing to show instead.
   return stripped || text;
 }

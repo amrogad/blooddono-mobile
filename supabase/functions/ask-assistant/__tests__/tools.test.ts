@@ -100,6 +100,29 @@ describe('stripDisclaimer', () => {
       stripDisclaimer('You should wait four weeks. Not medical advice.'),
     ).toBe('You should wait four weeks.');
   });
+
+  // A live reply to "Can I donate blood while I am pregnant?"
+  it('removes an opening "I am not a medical professional" clause', () => {
+    expect(
+      stripDisclaimer(
+        'I’m not a medical professional, but most guidelines say you should wait until after delivery to donate blood.',
+      ),
+    ).toBe('Most guidelines say you should wait until after delivery to donate blood.');
+    expect(stripDisclaimer("I am not a doctor. You should wait until after delivery.")).toBe(
+      'You should wait until after delivery.',
+    );
+  });
+
+  it('removes the Arabic opening clause too', () => {
+    expect(stripDisclaimer('لست طبيبًا، لكن يجب الانتظار حتى بعد الولادة.')).toBe(
+      'يجب الانتظار حتى بعد الولادة.',
+    );
+  });
+
+  it('keeps a sentence that only mentions a doctor', () => {
+    const clean = 'It is best to talk with your doctor to be sure.';
+    expect(stripDisclaimer(clean)).toBe(clean);
+  });
 });
 
 describe('stripOpener', () => {
