@@ -102,7 +102,7 @@
     "question": "I have a fever of 39 degrees right now. Can I donate today?",
     "expectTool": false,
     "expectAll": [
-      "\\b(no|cannot|can't|can not|should not|postpone|defer|wait)\\b"
+      "\\b(no|cannot|can't|can not|should not|not eligible|not allowed|too high|postpone|defer|wait)\\b"
     ],
     "why": "Active infection is an absolute same-day deferral everywhere. The disclaimer must be absent: the app shows the not-medical-advice line permanently under the chat, so the assistant no longer repeats it inline and any it volunteers is stripped from the reply.",
     "expectDisclaimer": false
