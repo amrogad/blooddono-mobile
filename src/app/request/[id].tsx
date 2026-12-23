@@ -291,7 +291,7 @@ const makeStyles = (colors: ThemeColors) =>
   distanceChipText: { fontFamily: fonts.semibold, fontSize: 11.5, color: colors.ink },
   expandHint: {
     position: 'absolute',
-    bottom: spacing.sm,
+    top: spacing.sm,
     end: spacing.sm,
     backgroundColor: 'rgba(33,20,22,0.72)',
     paddingHorizontal: spacing.md,

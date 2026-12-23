@@ -15,7 +15,7 @@ import type { ThemeColors } from '@/constants/theme';
 import { useRequestDetails } from '@/hooks/useRequests';
 import { useThemedStyles } from '@/providers/ThemeProvider';
 import { friendlyError } from '@/utils/errors';
-import { localDate, localTime, requestDateTime } from '@/utils/urgency';
+import { formatDay, localDate, localTime, requestDateTime } from '@/utils/urgency';
 import { requestError } from '@/utils/validation';
 
 export default function EditRequest() {
@@ -94,7 +94,7 @@ function EditForm({ request }: { request: RequestDetails }) {
         label={t('create.date')}
         mode="date"
         value={neededAt}
-        text={form.donation_date}
+        text={formatDay(form.donation_date, form.donation_time)}
         onChange={(d) => update({ donation_date: localDate(d) })}
       />
       <DateTimeField

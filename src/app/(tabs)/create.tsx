@@ -131,13 +131,13 @@ function CreateForm({ draft, onPosted }: { draft: RequestFields | null; onPosted
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        {step > 1 ? (
-          <Pressable style={styles.iconBtn} onPress={goBack} accessibilityRole="button" accessibilityLabel={t('create.back')}>
-            <Feather name={I18nManager.isRTL ? 'chevron-right' : 'chevron-left'} size={20} color={colors.ink} />
-          </Pressable>
-        ) : (
-          <View style={{ width: 36 }} />
-        )}
+        <View style={styles.headerSide}>
+          {step > 1 ? (
+            <Pressable style={styles.iconBtn} onPress={goBack} accessibilityRole="button" accessibilityLabel={t('create.back')}>
+              <Feather name={I18nManager.isRTL ? 'chevron-right' : 'chevron-left'} size={20} color={colors.ink} />
+            </Pressable>
+          ) : null}
+        </View>
         <Text style={styles.headerTitle}>{t('create.headerTitle')}</Text>
         <Text style={styles.headerStep}>{t('create.stepOf', { step, total: STEPS })}</Text>
       </View>
@@ -293,6 +293,7 @@ const makeStyles = (colors: ThemeColors) =>
       paddingTop: spacing.md,
       paddingBottom: spacing.sm,
     },
+    headerSide: { flex: 1 },
     iconBtn: {
       width: 36,
       height: 36,
@@ -304,7 +305,7 @@ const makeStyles = (colors: ThemeColors) =>
       justifyContent: 'center',
     },
     headerTitle: { ...type.title, color: colors.ink },
-    headerStep: { ...type.small, color: colors.textMuted, fontFamily: fonts.medium, width: 36, textAlign: I18nManager.isRTL ? 'left' : 'right' },
+    headerStep: { ...type.small, color: colors.textMuted, fontFamily: fonts.medium, flex: 1, textAlign: I18nManager.isRTL ? 'left' : 'right' },
     progress: { flexDirection: 'row', gap: 5, paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
     progressSeg: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.surface },
     progressSegOn: { backgroundColor: colors.primary },

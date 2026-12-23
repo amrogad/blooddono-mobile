@@ -38,6 +38,7 @@ module.exports = {
         'expo-image-picker',
         {
           photosPermission: 'Allow BloodDono to access your photos to set a profile picture.',
+          cameraPermission: false,
           microphonePermission: false,
         },
       ],

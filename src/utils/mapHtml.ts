@@ -38,6 +38,7 @@ export function mapHtml(hospital: MapPoint, me: MapPoint | null, label: string, 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
     const dropIcon = L.divIcon({ className: '', html: ${JSON.stringify(dropSvg)}, iconSize: [40, 40], iconAnchor: [20, 38], popupAnchor: [0, -34] });
     L.marker([${hospital.latitude}, ${hospital.longitude}], { icon: dropIcon }).addTo(map).bindPopup(${JSON.stringify(escapeHtml(label))});
+    ${interactive ? "map.attributionControl.setPosition('topright');" : ''}
     ${meMarker}
     ${framing}
   </script>

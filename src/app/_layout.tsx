@@ -1,5 +1,5 @@
 import { DefaultTheme, ThemeProvider as NavThemeProvider, Stack } from 'expo-router';
-import { View, ActivityIndicator } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -26,6 +26,7 @@ import { useTranslation } from 'react-i18next';
 import { AuthProvider, useAuth } from '@/providers/AuthProvider';
 import { ThemeProvider, useTheme } from '@/providers/ThemeProvider';
 import { LocaleProvider } from '@/providers/LocaleProvider';
+import { useKeyboardOpen } from '@/hooks/useKeyboardOpen';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { fonts, lightColors } from '@/constants/theme';
@@ -37,6 +38,7 @@ function RootNavigator() {
   const { colors, scheme } = useTheme();
   const { session, loading } = useAuth();
   const insets = useSafeAreaInsets();
+  const keyboardOpen = useKeyboardOpen();
   usePushNotifications(session?.user.id);
 
   const navTheme = {
@@ -64,29 +66,36 @@ function RootNavigator() {
   return (
     <NavThemeProvider value={navTheme}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          headerStyle: { backgroundColor: colors.background },
-          headerTitleStyle: { fontFamily: fonts.semibold, color: colors.ink },
-          headerTintColor: colors.ink,
-          contentStyle: { backgroundColor: colors.background, paddingBottom: insets.bottom },
-        }}
+      <KeyboardAvoidingView
+        // Left on, it keeps a gap at the bottom after the keyboard closes on Android.
+        enabled={keyboardOpen}
+        behavior="padding"
+        style={{ flex: 1, backgroundColor: colors.background }}
       >
-        <Stack.Protected guard={!!session}>
-          <Stack.Screen name="(tabs)" options={{ contentStyle: { backgroundColor: colors.background } }} />
-          <Stack.Screen name="request/[id]" options={{ headerShown: true, title: t('nav.request') }} />
-          <Stack.Screen name="map" options={{ headerShown: true, title: t('nav.map') }} />
-          <Stack.Screen name="my-requests" options={{ headerShown: true, title: t('nav.myRequests') }} />
-          <Stack.Screen name="edit-request/[id]" options={{ headerShown: true, title: t('nav.editRequest') }} />
-          <Stack.Screen name="profile-edit" options={{ headerShown: true, title: t('nav.editProfile') }} />
-          <Stack.Screen name="funds/index" />
-          <Stack.Screen name="funds/payment" options={{ headerShown: true, title: t('nav.donate') }} />
-        </Stack.Protected>
-        <Stack.Protected guard={!session}>
-          <Stack.Screen name="(auth)/login" />
-        </Stack.Protected>
-      </Stack>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            headerStyle: { backgroundColor: colors.background },
+            headerTitleStyle: { fontFamily: fonts.semibold, color: colors.ink },
+            headerTintColor: colors.ink,
+            contentStyle: { backgroundColor: colors.background, paddingBottom: insets.bottom },
+          }}
+        >
+          <Stack.Protected guard={!!session}>
+            <Stack.Screen name="(tabs)" options={{ contentStyle: { backgroundColor: colors.background } }} />
+            <Stack.Screen name="request/[id]" options={{ headerShown: true, title: t('nav.request') }} />
+            <Stack.Screen name="map" options={{ headerShown: true, title: t('nav.map') }} />
+            <Stack.Screen name="my-requests" options={{ headerShown: true, title: t('nav.myRequests') }} />
+            <Stack.Screen name="edit-request/[id]" options={{ headerShown: true, title: t('nav.editRequest') }} />
+            <Stack.Screen name="profile-edit" options={{ headerShown: true, title: t('nav.editProfile') }} />
+            <Stack.Screen name="funds/index" />
+            <Stack.Screen name="funds/payment" options={{ headerShown: true, title: t('nav.donate') }} />
+          </Stack.Protected>
+          <Stack.Protected guard={!session}>
+            <Stack.Screen name="(auth)/login" />
+          </Stack.Protected>
+        </Stack>
+      </KeyboardAvoidingView>
     </NavThemeProvider>
   );
 }

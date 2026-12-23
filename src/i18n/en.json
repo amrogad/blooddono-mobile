@@ -86,7 +86,7 @@
     "continue": "Continue",
     "post": "Post request",
     "step1Title": "Who needs blood?",
-    "step1Sub": "People who aren't signed in see a shortened name, like Mona K.",
+    "step1Sub": "People who aren't signed in see a shortened name, like Mona K.",
     "whoForLabel": "This request is for…",
     "whoFor": { "me": "Me", "family": "Family", "other": "Someone else" },
     "patientName": "Patient's name",
@@ -113,9 +113,9 @@
   "donors": {
     "title": "Find donors",
     "subtitle": "Pick the patient's blood group and area",
-    "safeFor": "Safe for a {{group}} patient: {{donors}}",
+    "safeFor": "Safe donors for {{group}}: {{donors}}",
     "governorate": "Governorate",
-    "anyCity": "Any city",
+    "city": "Select city",
     "anonymous": "Anonymous",
     "emptyPrompt": "Pick a blood group and area to see matching donors.",
     "emptyResults": "No matching donors in this area yet."

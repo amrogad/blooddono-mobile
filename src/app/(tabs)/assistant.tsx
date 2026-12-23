@@ -6,8 +6,6 @@ import {
   TextInput,
   Pressable,
   StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
   ActivityIndicator,
 } from 'react-native';
 
@@ -86,10 +84,7 @@ export default function Assistant() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
+    <View style={styles.screen}>
       <View style={styles.header}>
         <View style={styles.headerIcon}>
           <Feather name="message-circle" size={18} color={colors.onInk} />
@@ -160,7 +155,7 @@ export default function Assistant() {
           </Pressable>
         </View>
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -261,6 +256,6 @@ const makeStyles = (colors: ThemeColors) =>
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sendButtonDisabled: { backgroundColor: colors.border },
+  sendButtonDisabled: { backgroundColor: colors.border, opacity: 0.5 },
   sendButtonPressed: { opacity: 0.8 },
 });

@@ -81,12 +81,12 @@ describe('searchDonors', () => {
 
   test('returns an empty array when no donors match', async () => {
     rpc.mockResolvedValue({ data: null, error: null });
-    await expect(searchDonors('O-', 'Cairo', null)).resolves.toEqual([]);
+    await expect(searchDonors('O-', 'Cairo', 'Nasr City')).resolves.toEqual([]);
   });
 
   test('throws on error', async () => {
     rpc.mockResolvedValue({ data: null, error: { message: 'rpc failed' } });
-    await expect(searchDonors('O-', 'Cairo', null)).rejects.toThrow('rpc failed');
+    await expect(searchDonors('O-', 'Cairo', 'Nasr City')).rejects.toThrow('rpc failed');
   });
 });
 

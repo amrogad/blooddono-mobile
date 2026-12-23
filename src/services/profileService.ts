@@ -65,7 +65,7 @@ export const uploadAvatar = async (userId: string, uri: string): Promise<string>
 export const searchDonors = async (
   bloodGroup: string,
   governorate: string,
-  city: string | null,
+  city: string,
 ): Promise<DonorMatch[]> => {
   const { data, error } = await supabase.rpc('search_donors', {
     p_blood_group: bloodGroup,

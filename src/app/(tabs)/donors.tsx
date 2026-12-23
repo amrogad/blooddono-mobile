@@ -23,18 +23,16 @@ export default function FindDonors() {
   const { t } = useTranslation();
 
   const [bloodGroup, setBloodGroup] = useState('');
-  // null until the picker is touched, so clearing it does not snap back to the
-  // user's own governorate.
-  const [governorate, setGovernorate] = useState<string | null>(null);
-  const [city, setCity] = useState('');
+  // Starts with the user's own city, until they pick another place.
+  const [picked, setPicked] = useState<{ governorate: string; city: string } | null>(null);
+  const governorate = picked ? picked.governorate : (profile?.governorate ?? '');
+  const city = picked ? picked.city : (profile?.city ?? '');
 
-  const activeGovernorate = governorate ?? profile?.governorate ?? '';
-
-  const enabled = !!bloodGroup && !!activeGovernorate;
+  const enabled = !!bloodGroup && !!governorate && !!city;
 
   const { data, isFetching, isError, refetch } = useQuery({
-    queryKey: ['donors', bloodGroup, activeGovernorate, city],
-    queryFn: () => searchDonors(bloodGroup, activeGovernorate, city || null),
+    queryKey: ['donors', bloodGroup, governorate, city],
+    queryFn: () => searchDonors(bloodGroup, governorate, city),
     enabled,
     placeholderData: keepPreviousData,
   });
@@ -71,18 +69,15 @@ export default function FindDonors() {
       ) : null}
 
       <GovernorateSelect
-        value={activeGovernorate}
+        value={governorate}
         placeholder={t('donors.governorate')}
-        onChange={(value) => {
-          setGovernorate(value);
-          setCity('');
-        }}
+        onChange={(value) => setPicked({ governorate: value, city: '' })}
       />
       <CitySelect
-        governorate={activeGovernorate}
+        governorate={governorate}
         value={city}
-        placeholder={t('donors.anyCity')}
-        onChange={setCity}
+        placeholder={t('donors.city')}
+        onChange={(value) => setPicked({ governorate, city: value })}
       />
     </View>
   );
