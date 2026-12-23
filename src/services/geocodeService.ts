@@ -1,34 +1,34 @@
-export type GeocodeResult = { latitude: number; longitude: number };
+import type { RequestFields } from '@/services/donationService';
 
-const fetchOne = async (q: string): Promise<GeocodeResult | null> => {
+export type GeocodeResult = { latitude: number; longitude: number; exact: boolean };
+
+const search = async (q: string) => {
   const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`;
-  const res = await fetch(url, {
-    headers: { 'User-Agent': 'blooddono-mobile/1.0' },
-  });
+  const res = await fetch(url, { headers: { 'User-Agent': 'blooddono-mobile/1.0' } });
   if (!res.ok) throw new Error(`Geocode failed (${res.status})`);
-  const data = (await res.json()) as { lat: string; lon: string }[];
-  if (!data.length) return null;
-  return { latitude: parseFloat(data[0].lat), longitude: parseFloat(data[0].lon) };
+  const [hit] = (await res.json()) as { lat: string; lon: string }[];
+  return hit && { latitude: parseFloat(hit.lat), longitude: parseFloat(hit.lon) };
 };
 
-export type HospitalQuery = {
-  hospitalName?: string;
-  fullAddress?: string;
-  city?: string;
-  governorate?: string;
-};
-
-export const geocodeHospital = async (q: HospitalQuery): Promise<GeocodeResult | null> => {
+// Many hospitals are missing from OpenStreetMap, so the last try is the city.
+// exact is false then, and the screen says so.
+export const geocodeHospital = async ({
+  hospital_name: hospital,
+  recipient_city: city,
+  recipient_governorate: governorate,
+}: Pick<
+  RequestFields,
+  'hospital_name' | 'recipient_city' | 'recipient_governorate'
+>): Promise<GeocodeResult | null> => {
   const attempts = [
-    [q.hospitalName, q.city, q.governorate].filter(Boolean).join(', '),
-    [q.hospitalName, q.governorate].filter(Boolean).join(', '),
-    [q.city, q.governorate].filter(Boolean).join(', '),
-    q.governorate,
-  ].filter((s): s is string => !!s && s.trim().length > 0);
+    { q: `${hospital}, ${city}, ${governorate}`, exact: true },
+    { q: `${hospital}, ${governorate}`, exact: true },
+    { q: `${city}, ${governorate}`, exact: false },
+  ];
 
-  for (const attempt of attempts) {
-    const hit = await fetchOne(attempt);
-    if (hit) return hit;
+  for (const { q, exact } of attempts) {
+    const hit = await search(q);
+    if (hit) return { ...hit, exact };
   }
   return null;
 };

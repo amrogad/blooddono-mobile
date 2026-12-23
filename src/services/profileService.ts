@@ -22,9 +22,9 @@ export type DonorMatch = {
 
 export type ProfileUpdate = {
   display_name?: string;
-  blood_group?: string;
-  governorate?: string;
-  city?: string;
+  blood_group?: string | null;
+  governorate?: string | null;
+  city?: string | null;
   is_searchable?: boolean;
   photo_url?: string;
 };

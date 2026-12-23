@@ -56,7 +56,7 @@ describe('askAssistant', () => {
     mockInvoke.mockResolvedValueOnce({ data: { reply: 'ok', toolsUsed: [] }, error: null });
     await askAssistant([
       { role: 'user', text: 'Post a request' },
-      { role: 'assistant', text: 'Confirm it', draft: null, postedId: 'row-1', discarded: true },
+      { role: 'assistant', text: 'Confirm it', draft: null, postedId: 'row-1', closed: 'dismissed' },
     ]);
     expect(mockInvoke.mock.calls[0][1].body.messages).toEqual([
       { role: 'user', text: 'Post a request' },

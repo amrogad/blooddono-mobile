@@ -1,90 +1,105 @@
 import { useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, ActivityIndicator, StyleSheet, I18nManager } from 'react-native';
-import { Picker } from '@react-native-picker/picker';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { View, Text, Pressable, ScrollView, ActivityIndicator, StyleSheet, I18nManager } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Feather } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 
-import { createDonationRequest } from '@/services/donationService';
+import { createDonationRequest, type RequestFields } from '@/services/donationService';
 import { useAuth } from '@/providers/AuthProvider';
 import { useProfile } from '@/hooks/useProfile';
-import governorates from '@/data/governorates.json';
-import cities from '@/data/cities.json';
+import { DateTimeField } from '@/components/form/DateTimeField';
+import { Field, TextField } from '@/components/form/Field';
+import { HospitalFields } from '@/components/form/HospitalFields';
 import { spacing, radius, fonts, type } from '@/constants/theme';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/providers/ThemeProvider';
-import { friendlyRequestError } from '@/utils/errors';
-import { validateNewRequest } from '@/utils/validation';
+import { friendlyError } from '@/utils/errors';
+import { requestError } from '@/utils/validation';
 import { BLOOD_GROUPS, compatibleDonorsFor } from '@/utils/bloodCompat';
-import { formatDay } from '@/utils/urgency';
+import { formatDay, localDate, localTime, requestDateTime } from '@/utils/urgency';
 
 const WHO_FOR = ['me', 'family', 'other'] as const;
 const STEPS = 3;
 
-const fmtDate = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const fmtTime = (d: Date) => d.toTimeString().slice(0, 5);
+const emptyForm = (): RequestFields => {
+  const soon = new Date(Date.now() + 60 * 60 * 1000);
+  return {
+    recipient_name: '',
+    recipient_governorate: '',
+    recipient_city: '',
+    hospital_name: '',
+    full_address: '',
+    blood_group: '',
+    donation_date: localDate(soon),
+    donation_time: localTime(soon),
+    request_message: '',
+  };
+};
 
-// Parses back the date and time the assistant handed over. Both are already
-// validated by the edge function, so a bad value here means the screen was
-// opened some other way — fall back to now rather than showing Invalid Date.
-const parseHandover = (day: unknown, clock: unknown, fallback: Date) => {
-  if (typeof day !== 'string' || typeof clock !== 'string') return fallback;
-  const parsed = new Date(`${day}T${clock}:00`);
-  return Number.isNaN(parsed.getTime()) ? fallback : parsed;
+// The draft arrives in the route, so any link can put anything in it.
+const readDraft = (draft?: string): RequestFields | null => {
+  try {
+    return draft ? { ...emptyForm(), ...JSON.parse(draft) } : null;
+  } catch {
+    return null;
+  }
 };
 
 export default function Create() {
   const router = useRouter();
+  const { draft } = useLocalSearchParams<{ draft?: string }>();
+  const [posted, setPosted] = useState(0);
+
+  // The tab stays mounted, so the key is what clears the form after a post and
+  // loads the next draft the assistant hands over.
+  return (
+    <CreateForm
+      key={`${posted}${draft}`}
+      draft={readDraft(draft)}
+      onPosted={() => {
+        router.setParams({ draft: undefined });
+        setPosted((n) => n + 1);
+        router.replace('/');
+      }}
+    />
+  );
+}
+
+function CreateForm({ draft, onPosted }: { draft: RequestFields | null; onPosted: () => void }) {
   const queryClient = useQueryClient();
   const { colors, styles } = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const { session } = useAuth();
   const { data: profile } = useProfile(session?.user.id);
-  // Set when the assistant hands a draft over for a field its card cannot edit.
-  const draft = useLocalSearchParams();
-  const fromDraft = typeof draft.recipient_name === 'string';
 
-  const [step, setStep] = useState(fromDraft ? 2 : 1);
-  const [whoFor, setWhoFor] = useState<string | null>(fromDraft ? 'other' : null);
-  const [recipientName, setRecipientName] = useState(String(draft.recipient_name ?? ''));
-  const [governorate, setGovernorate] = useState(String(draft.recipient_governorate ?? ''));
-  const [city, setCity] = useState(String(draft.recipient_city ?? ''));
-  const [hospitalName, setHospitalName] = useState(String(draft.hospital_name ?? ''));
-  const [fullAddress, setFullAddress] = useState(String(draft.full_address ?? ''));
-  const [bloodGroup, setBloodGroup] = useState(String(draft.blood_group ?? ''));
-  const [date, setDate] = useState(() =>
-    parseHandover(draft.donation_date, draft.donation_time, new Date()),
-  );
-  const [time, setTime] = useState(() =>
-    parseHandover(draft.donation_date, draft.donation_time, new Date()),
-  );
-  const [showDate, setShowDate] = useState(false);
-  const [showTime, setShowTime] = useState(false);
-  const [message, setMessage] = useState(String(draft.request_message ?? ''));
+  const [step, setStep] = useState(draft ? 2 : 1);
+  const [whoFor, setWhoFor] = useState<string | null>(draft ? 'other' : null);
+  const [form, setForm] = useState(() => draft ?? emptyForm());
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const selectedGov = governorates.find((g) => g.name === governorate);
-  const filteredCities = cities.filter((c) => c.governorate_id === selectedGov?.id);
+  const update = (patch: Partial<RequestFields>) => setForm((current) => ({ ...current, ...patch }));
+  const neededAt = requestDateTime(form.donation_date, form.donation_time);
 
   const selectWhoFor = (w: string) => {
     setWhoFor(w);
-    if (w === 'me') setRecipientName(profile?.display_name ?? '');
+    if (w === 'me') update({ recipient_name: profile?.display_name ?? '' });
   };
 
   const canNext =
     step === 1
-      ? !!recipientName.trim() && !!bloodGroup
+      ? !!form.recipient_name.trim() && !!form.blood_group
       : step === 2
-        ? !!governorate && !!city && !!hospitalName.trim() && !!fullAddress.trim()
+        ? !!form.recipient_governorate &&
+          !!form.recipient_city &&
+          !!form.hospital_name.trim() &&
+          !!form.full_address.trim()
         : true;
 
   const goBack = () => {
     setError(null);
-    if (step > 1) setStep(step - 1);
+    setStep(step - 1);
   };
 
   const goNext = () => {
@@ -95,37 +110,20 @@ export default function Create() {
 
   const handleCreate = async () => {
     if (!session) return;
-    const validationError = validateNewRequest({
-      recipientName,
-      governorate,
-      city,
-      hospitalName,
-      fullAddress,
-      bloodGroup,
-      message,
-    });
-    if (validationError) return setError(validationError);
+    const invalid = requestError(form);
+    if (invalid) return setError(invalid);
     setSubmitting(true);
     try {
       await createDonationRequest({
+        ...form,
         requester_id: session.user.id,
         requester_name: profile?.display_name ?? '',
         requester_email: session.user.email ?? '',
-        recipient_name: recipientName,
-        recipient_governorate: governorate,
-        recipient_city: city,
-        hospital_name: hospitalName,
-        full_address: fullAddress,
-        blood_group: bloodGroup,
-        donation_date: fmtDate(date),
-        donation_time: fmtTime(time),
-        request_message: message,
       });
-      await queryClient.invalidateQueries({ queryKey: ['pendingRequests'] });
-      router.replace('/');
+      queryClient.invalidateQueries({ queryKey: ['requests'] });
+      onPosted();
     } catch (err) {
-      setError(friendlyRequestError((err as Error).message));
-    } finally {
+      setError(friendlyError(err));
       setSubmitting(false);
     }
   };
@@ -155,50 +153,55 @@ export default function Create() {
             <Text style={styles.stepTitle}>{t('create.step1Title')}</Text>
             <Text style={styles.stepSub}>{t('create.step1Sub')}</Text>
 
-            <Text style={styles.fieldLabel}>{t('create.whoForLabel')}</Text>
-            <View style={styles.chipRow}>
-              {WHO_FOR.map((w) => (
-                <Pressable
-                  key={w}
-                  onPress={() => selectWhoFor(w)}
-                  style={[styles.whoChip, whoFor === w && styles.whoChipOn]}
-                >
-                  <Text style={[styles.whoChipText, whoFor === w && styles.whoChipTextOn]}>{t(`create.whoFor.${w}`)}</Text>
-                </Pressable>
-              ))}
-            </View>
+            <Field label={t('create.whoForLabel')}>
+              <View style={styles.chipRow}>
+                {WHO_FOR.map((w) => (
+                  <Pressable
+                    key={w}
+                    onPress={() => selectWhoFor(w)}
+                    style={[styles.whoChip, whoFor === w && styles.whoChipOn]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: whoFor === w }}
+                  >
+                    <Text style={[styles.whoChipText, whoFor === w && styles.whoChipTextOn]}>{t(`create.whoFor.${w}`)}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </Field>
 
-            <Text style={styles.fieldLabel}>{t('create.patientName')}</Text>
-            <TextInput
-              style={styles.input}
+            <TextField
+              label={t('create.patientName')}
               placeholder={t('create.fullNamePlaceholder')}
-              placeholderTextColor={colors.textMuted}
-              value={recipientName}
-              onChangeText={setRecipientName}
+              value={form.recipient_name}
+              onChangeText={(recipient_name) => update({ recipient_name })}
             />
 
-            <Text style={styles.fieldLabel}>{t('create.bloodTypeLabel')}</Text>
-            <View style={styles.grid}>
-              {BLOOD_GROUPS.map((g) => {
-                const on = bloodGroup === g;
-                return (
-                  <Pressable
-                    key={g}
-                    onPress={() => setBloodGroup(g)}
-                    style={[styles.tile, on && styles.tileOn]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
-                  >
-                    <Text style={[styles.tileText, on && styles.tileTextOn]}>{g}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            {bloodGroup ? (
+            <Field label={t('create.bloodTypeLabel')}>
+              <View style={styles.grid}>
+                {BLOOD_GROUPS.map((g) => {
+                  const on = form.blood_group === g;
+                  return (
+                    <Pressable
+                      key={g}
+                      onPress={() => update({ blood_group: g })}
+                      style={[styles.tile, on && styles.tileOn]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: on }}
+                    >
+                      <Text style={[styles.tileText, on && styles.tileTextOn]}>{g}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </Field>
+            {form.blood_group ? (
               <View style={styles.hint}>
-                <Feather name="info" size={14} color={colors.primary} style={{ marginTop: 1 }} />
+                <Feather name="info" size={14} color={colors.primaryText} style={{ marginTop: 1 }} />
                 <Text style={styles.hintText}>
-                  {t('create.compatHint', { group: bloodGroup, donors: compatibleDonorsFor(bloodGroup).join(', ') })}
+                  {t('create.compatHint', {
+                    group: form.blood_group,
+                    donors: compatibleDonorsFor(form.blood_group).join(', '),
+                  })}
                 </Text>
               </View>
             ) : null}
@@ -210,57 +213,7 @@ export default function Create() {
             <Text style={styles.stepTitle}>{t('create.step2Title')}</Text>
             <Text style={styles.stepSub}>{t('create.step2Sub')}</Text>
 
-            <Text style={styles.fieldLabel}>{t('create.governorate')}</Text>
-            <View style={styles.pickerWrap}>
-              <Picker
-                selectedValue={governorate}
-                onValueChange={(v) => {
-                  setGovernorate(v);
-                  setCity('');
-                }}
-                dropdownIconColor={colors.textMuted}
-                style={{ color: colors.ink }}
-              >
-                <Picker.Item label={t('create.selectGovernorate')} value="" />
-                {governorates.map((g) => (
-                  <Picker.Item key={g.id} label={g.name} value={g.name} />
-                ))}
-              </Picker>
-            </View>
-
-            <Text style={styles.fieldLabel}>{t('create.city')}</Text>
-            <View style={styles.pickerWrap}>
-              <Picker
-                selectedValue={city}
-                onValueChange={setCity}
-                enabled={!!selectedGov}
-                dropdownIconColor={colors.textMuted}
-                style={{ color: colors.ink }}
-              >
-                <Picker.Item label={t('create.selectCity')} value="" />
-                {filteredCities.map((c) => (
-                  <Picker.Item key={c.id} label={c.name} value={c.name} />
-                ))}
-              </Picker>
-            </View>
-
-            <Text style={styles.fieldLabel}>{t('create.hospital')}</Text>
-            <TextInput
-              style={styles.input}
-              placeholder={t('create.hospitalPlaceholder')}
-              placeholderTextColor={colors.textMuted}
-              value={hospitalName}
-              onChangeText={setHospitalName}
-            />
-
-            <Text style={styles.fieldLabel}>{t('create.fullAddress')}</Text>
-            <TextInput
-              style={styles.input}
-              placeholder={t('create.addressPlaceholder')}
-              placeholderTextColor={colors.textMuted}
-              value={fullAddress}
-              onChangeText={setFullAddress}
-            />
+            <HospitalFields form={form} onChange={update} />
           </>
         )}
 
@@ -271,46 +224,30 @@ export default function Create() {
 
             <View style={styles.dateRow}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.fieldLabel}>{t('create.date')}</Text>
-                <Pressable style={styles.input} onPress={() => setShowDate(true)}>
-                  <Text style={styles.inputText}>{formatDay(fmtDate(date), fmtTime(time))}</Text>
-                </Pressable>
+                <DateTimeField
+                  label={t('create.date')}
+                  mode="date"
+                  value={neededAt}
+                  text={formatDay(form.donation_date, form.donation_time)}
+                  onChange={(d) => update({ donation_date: localDate(d) })}
+                />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.fieldLabel}>{t('create.time')}</Text>
-                <Pressable style={styles.input} onPress={() => setShowTime(true)}>
-                  <Text style={styles.inputText}>{fmtTime(time)}</Text>
-                </Pressable>
+                <DateTimeField
+                  label={t('create.time')}
+                  mode="time"
+                  value={neededAt}
+                  text={form.donation_time}
+                  onChange={(d) => update({ donation_time: localTime(d) })}
+                />
               </View>
             </View>
-            {showDate && (
-              <DateTimePicker
-                value={date}
-                mode="date"
-                onChange={(_, d) => {
-                  setShowDate(false);
-                  if (d) setDate(d);
-                }}
-              />
-            )}
-            {showTime && (
-              <DateTimePicker
-                value={time}
-                mode="time"
-                onChange={(_, t) => {
-                  setShowTime(false);
-                  if (t) setTime(t);
-                }}
-              />
-            )}
 
-            <Text style={styles.fieldLabel}>{t('create.message')}</Text>
-            <TextInput
-              style={[styles.input, styles.multiline]}
+            <TextField
+              label={t('create.message')}
               placeholder={t('create.messagePlaceholder')}
-              placeholderTextColor={colors.textMuted}
-              value={message}
-              onChangeText={setMessage}
+              value={form.request_message}
+              onChangeText={(request_message) => update({ request_message })}
               multiline
             />
           </>
@@ -353,7 +290,7 @@ const makeStyles = (colors: ThemeColors) =>
       alignItems: 'center',
       justifyContent: 'space-between',
       paddingHorizontal: spacing.lg,
-      paddingTop: 58,
+      paddingTop: spacing.md,
       paddingBottom: spacing.sm,
     },
     iconBtn: {
@@ -374,28 +311,6 @@ const makeStyles = (colors: ThemeColors) =>
     body: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl, gap: spacing.sm },
     stepTitle: { ...type.h2, color: colors.ink },
     stepSub: { ...type.small, color: colors.textMuted, marginBottom: spacing.md },
-    fieldLabel: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.ink, marginTop: spacing.md, marginBottom: 6 },
-    input: {
-      borderWidth: 1,
-      borderColor: colors.borderStrong,
-      borderRadius: 13,
-      paddingHorizontal: 15,
-      height: 48,
-      justifyContent: 'center',
-      fontFamily: fonts.regular,
-      fontSize: 15,
-      backgroundColor: colors.card,
-      color: colors.ink,
-    },
-    inputText: { fontFamily: fonts.regular, fontSize: 15, color: colors.ink },
-    multiline: { height: 96, paddingVertical: 12, textAlignVertical: 'top' },
-    pickerWrap: {
-      borderWidth: 1,
-      borderColor: colors.borderStrong,
-      borderRadius: 13,
-      overflow: 'hidden',
-      backgroundColor: colors.card,
-    },
     chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
     whoChip: {
       height: 38,
@@ -435,7 +350,6 @@ const makeStyles = (colors: ThemeColors) =>
       borderColor: colors.borderStrong,
     },
     hintText: { flex: 1, fontFamily: fonts.regular, fontSize: 12, lineHeight: 17, color: colors.textBody },
-    hintBold: { fontFamily: fonts.semibold, color: colors.ink },
     dateRow: { flexDirection: 'row', gap: spacing.md },
     error: { color: colors.error, fontFamily: fonts.medium, fontSize: 13, marginTop: spacing.md },
     footer: {

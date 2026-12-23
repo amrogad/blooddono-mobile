@@ -2,74 +2,42 @@ import { supabase } from '@/services/supabase';
 
 export type DonationStatus = 'pending' | 'inprogress' | 'done' | 'canceled';
 
-export type PendingRequest = {
-  id: string;
+// Everything a person fills in, by hand or through the assistant.
+export type RequestFields = {
   recipient_name: string;
   recipient_governorate: string;
   recipient_city: string;
+  hospital_name: string;
+  full_address: string;
   blood_group: string;
   donation_date: string;
   donation_time: string;
+  request_message: string;
 };
 
-export type NewDonationRequest = {
+export type NewDonationRequest = RequestFields & {
   requester_id: string;
   requester_name: string;
   requester_email: string;
-  recipient_name: string;
-  recipient_governorate: string;
-  recipient_city: string;
-  hospital_name: string;
-  full_address: string;
-  blood_group: string;
-  donation_date: string;
-  donation_time: string;
-  request_message: string;
 };
 
-export type RequestDetails = {
-  id: string;
-  recipient_name: string;
-  recipient_governorate: string;
-  recipient_city: string;
-  hospital_name: string;
-  full_address: string;
-  blood_group: string;
-  donation_date: string;
-  donation_time: string;
-  request_message: string;
+export type PendingRequest = { id: string } & Pick<
+  RequestFields,
+  | 'recipient_name'
+  | 'recipient_governorate'
+  | 'recipient_city'
+  | 'blood_group'
+  | 'donation_date'
+  | 'donation_time'
+>;
+
+export type MyRequest = PendingRequest & {
   donation_status: DonationStatus;
-  donor_id: string | null;
+  donor_name: string | null;
+  donor_email: string | null;
 };
 
-export type MyRequest = {
-  id: string;
-  recipient_name: string;
-  recipient_governorate: string;
-  recipient_city: string;
-  blood_group: string;
-  donation_date: string;
-  donation_time: string;
-  donation_status: DonationStatus;
-};
-
-export type EditableRequest = {
-  recipient_name: string;
-  recipient_governorate: string;
-  recipient_city: string;
-  hospital_name: string;
-  full_address: string;
-  blood_group: string;
-  donation_date: string;
-  donation_time: string;
-  request_message: string;
-};
-
-// What the assistant's draft_donation_request tool hands back. Identical to an
-// editable request by design: everything the model can propose is something the
-// user could have typed into the form, and nothing else — no requester_id, no
-// status. Keeping it an alias means the two cannot drift apart.
-export type RequestDraft = EditableRequest;
+export type RequestDetails = RequestFields & { id: string; donation_status: DonationStatus };
 
 export const getPendingRequests = async (): Promise<PendingRequest[]> => {
   const { data, error } = await supabase.rpc('get_pending_requests');
@@ -81,7 +49,7 @@ export const getMyRequests = async (userId: string): Promise<MyRequest[]> => {
   const { data, error } = await supabase
     .from('blood_donation_requests')
     .select(
-      'id, recipient_name, recipient_governorate, recipient_city, blood_group, donation_date, donation_time, donation_status',
+      'id, recipient_name, recipient_governorate, recipient_city, blood_group, donation_date, donation_time, donation_status, donor_name, donor_email',
     )
     .eq('requester_id', userId)
     .order('created_at', { ascending: false });
@@ -107,12 +75,12 @@ export const createDonationRequest = async (input: NewDonationRequest) => {
     .select()
     .single();
   if (error) throw new Error(error.message);
-  // Fire-and-forget: notify compatible donors. Never block or fail the request on this.
+  // The request is already saved, so a failed notification must not fail it.
   supabase.functions.invoke('notify-donors', { body: { record: data } }).catch(() => {});
   return data;
 };
 
-export type RequestUpdate = Partial<EditableRequest> & { donation_status?: DonationStatus };
+export type RequestUpdate = Partial<RequestFields> & { donation_status?: DonationStatus };
 
 export const updateDonationRequest = async (id: string, updates: RequestUpdate) => {
   const { data, error } = await supabase

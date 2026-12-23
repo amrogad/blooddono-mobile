@@ -1,6 +1,14 @@
 import { geocodeHospital } from '@/services/geocodeService';
 
+const HOSPITAL = {
+  hospital_name: 'Kasr Al Ainy',
+  recipient_city: 'Maadi',
+  recipient_governorate: 'Cairo',
+};
+
 const okJson = (body: unknown) => ({ ok: true, json: async () => body });
+const queryOf = (call: number) =>
+  new URL(fetchMock.mock.calls[call][0]).searchParams.get('q');
 
 const fetchMock = jest.fn();
 
@@ -13,46 +21,49 @@ describe('geocodeHospital', () => {
   test('returns coordinates from the first query that hits', async () => {
     fetchMock.mockResolvedValue(okJson([{ lat: '30.1', lon: '31.2' }]));
 
-    const result = await geocodeHospital({
-      hospitalName: 'Kasr Al Ainy',
-      city: 'Cairo',
-      governorate: 'Cairo',
+    await expect(geocodeHospital(HOSPITAL)).resolves.toEqual({
+      latitude: 30.1,
+      longitude: 31.2,
+      exact: true,
     });
-
-    expect(result).toEqual({ latitude: 30.1, longitude: 31.2 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0][0]).toContain(encodeURIComponent('Kasr Al Ainy, Cairo, Cairo'));
+    expect(queryOf(0)).toBe('Kasr Al Ainy, Maadi, Cairo');
   });
 
-  test('falls back to the next query when an attempt returns no match', async () => {
+  test('drops the city when the first query finds nothing', async () => {
     fetchMock
-      .mockResolvedValueOnce(okJson([])) // hospital + city + gov: miss
-      .mockResolvedValueOnce(okJson([{ lat: '29.9', lon: '31.0' }])); // hospital + gov: hit
+      .mockResolvedValueOnce(okJson([]))
+      .mockResolvedValueOnce(okJson([{ lat: '29.9', lon: '31.0' }]));
 
-    const result = await geocodeHospital({
-      hospitalName: 'Clinic',
-      city: 'Giza',
-      governorate: 'Giza',
+    await expect(geocodeHospital(HOSPITAL)).resolves.toEqual({
+      latitude: 29.9,
+      longitude: 31.0,
+      exact: true,
     });
-
-    expect(result).toEqual({ latitude: 29.9, longitude: 31.0 });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(queryOf(1)).toBe('Kasr Al Ainy, Cairo');
   });
 
-  test('returns null when every attempt misses', async () => {
+  test('falls back to the city and says it is not the hospital', async () => {
+    fetchMock
+      .mockResolvedValueOnce(okJson([]))
+      .mockResolvedValueOnce(okJson([]))
+      .mockResolvedValueOnce(okJson([{ lat: '30.06', lon: '31.34' }]));
+
+    await expect(geocodeHospital(HOSPITAL)).resolves.toEqual({
+      latitude: 30.06,
+      longitude: 31.34,
+      exact: false,
+    });
+    expect(queryOf(2)).toBe('Maadi, Cairo');
+  });
+
+  test('returns null when nothing matches', async () => {
     fetchMock.mockResolvedValue(okJson([]));
-    const result = await geocodeHospital({ hospitalName: 'Nowhere', governorate: 'Cairo' });
-    expect(result).toBeNull();
+    await expect(geocodeHospital(HOSPITAL)).resolves.toBeNull();
   });
 
   test('throws when the geocoder responds with an error status', async () => {
     fetchMock.mockResolvedValue({ ok: false, status: 429 });
-    await expect(geocodeHospital({ governorate: 'Cairo' })).rejects.toThrow('Geocode failed (429)');
-  });
-
-  test('queries with just the governorate when nothing else is provided', async () => {
-    fetchMock.mockResolvedValue(okJson([{ lat: '31', lon: '30' }]));
-    await geocodeHospital({ governorate: 'Alexandria' });
-    expect(fetchMock.mock.calls[0][0]).toContain(encodeURIComponent('Alexandria'));
+    await expect(geocodeHospital(HOSPITAL)).rejects.toThrow('Geocode failed (429)');
   });
 });

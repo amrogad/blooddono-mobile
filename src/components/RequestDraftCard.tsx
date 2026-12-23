@@ -4,46 +4,42 @@ import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-nati
 import { Feather } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { spacing, radius, fonts, type, shadow } from '@/constants/theme';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/providers/ThemeProvider';
 import { BloodRoundel } from '@/components/BloodRoundel';
 import { UrgencyPill } from '@/components/Pills';
+import { placeName } from '@/utils/places';
 import { getUrgency, formatNeededBy } from '@/utils/urgency';
-import { createDonationRequest, type RequestDraft } from '@/services/donationService';
+import { createDonationRequest, type RequestFields } from '@/services/donationService';
 import { useAuth } from '@/providers/AuthProvider';
 import { useProfile } from '@/hooks/useProfile';
 
 type Props = {
-  draft: RequestDraft;
+  draft: RequestFields;
   postedId?: string;
   onPosted: (id: string) => void;
-  onDiscard: () => void;
+  onClose: (how: 'dismissed' | 'moved') => void;
 };
 
-// The model proposes; this posts. The insert runs from the app with the user's
-// own session, so it lands under the same policy as the form: requester_id must
-// be auth.uid(). The edge function never gets write access.
-//
-// Whether it has been posted lives in the message list rather than here, because
-// this renders inside a FlatList row that can be recycled — local state would
-// come back offering to post the same request again.
-export function RequestDraftCard({ draft, postedId, onPosted, onDiscard }: Props) {
+// The assistant only drafts. Nothing is posted until the person confirms here,
+// and the request goes out under their own session.
+export function RequestDraftCard({ draft, postedId, onPosted, onClose }: Props) {
   const { colors, styles } = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const { session } = useAuth();
   const { data: profile } = useProfile(session?.user.id);
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
 
   const urgency = getUrgency(draft.donation_date, draft.donation_time);
   const critical = urgency.level === 'critical' || urgency.level === 'pastdue';
 
-  // The profile query can still be in flight just after sign-in. Posting then
-  // would put an empty requester_name on the row, which is the name donors see,
-  // so the button waits rather than falling back to a blank.
+  // Right after signing in the profile may still be loading.
   const requesterName = profile?.display_name ?? '';
   const ready = Boolean(session && requesterName);
 
@@ -59,11 +55,17 @@ export function RequestDraftCard({ draft, postedId, onPosted, onDiscard }: Props
         requester_email: session!.user.email ?? '',
       });
       onPosted(row.id);
+      queryClient.invalidateQueries({ queryKey: ['requests'] });
     } catch {
       setFailed(true);
     } finally {
       setSaving(false);
     }
+  };
+
+  const openForm = () => {
+    onClose('moved');
+    router.push({ pathname: '/create', params: { draft: JSON.stringify(draft) } });
   };
 
   return (
@@ -79,10 +81,7 @@ export function RequestDraftCard({ draft, postedId, onPosted, onDiscard }: Props
             {draft.recipient_name}
           </Text>
           <Text style={styles.meta} numberOfLines={1}>
-            {t('card.cityGov', {
-              city: draft.recipient_city,
-              gov: draft.recipient_governorate,
-            })}
+            {placeName(draft.recipient_city, draft.recipient_governorate)}
           </Text>
         </View>
         <UrgencyPill level={urgency.level} />
@@ -137,7 +136,9 @@ export function RequestDraftCard({ draft, postedId, onPosted, onDiscard }: Props
             </Pressable>
             <Pressable
               style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-              onPress={() => router.push({ pathname: '/create', params: { ...draft } })}
+              onPress={openForm}
+              disabled={saving}
+              hitSlop={4}
               accessibilityRole="button"
               accessibilityLabel={t('draft.edit')}
             >
@@ -145,7 +146,9 @@ export function RequestDraftCard({ draft, postedId, onPosted, onDiscard }: Props
             </Pressable>
             <Pressable
               style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-              onPress={onDiscard}
+              onPress={() => onClose('dismissed')}
+              disabled={saving}
+              hitSlop={4}
               accessibilityRole="button"
               accessibilityLabel={t('draft.discard')}
             >
@@ -220,5 +223,5 @@ const makeStyles = (colors: ThemeColors) =>
     failed: { ...type.small, color: colors.error, marginBottom: spacing.xs },
     postedRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
     postedText: { ...type.small, flex: 1, color: colors.ink, fontFamily: fonts.bold },
-    viewText: { ...type.small, color: colors.primary, fontFamily: fonts.bold },
+    viewText: { ...type.small, color: colors.primaryText, fontFamily: fonts.bold },
   });

@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { RequestDraftCard } from '@/components/RequestDraftCard';
 import { ThemeProvider } from '@/providers/ThemeProvider';
 import { AuthProvider } from '@/providers/AuthProvider';
 import * as donationService from '@/services/donationService';
-import type { RequestDraft } from '@/services/donationService';
+import type { RequestFields } from '@/services/donationService';
 
 const session = {
   user: { id: 'donor-1', email: 'donor@blooddono.demo' },
@@ -35,8 +36,6 @@ jest.mock('@/hooks/useProfile', () => ({
   useProfile: (...args: unknown[]) => mockUseProfile(...(args as [])),
 }));
 
-// Has to carry the mock prefix: jest.mock factories are hoisted above the
-// consts in this file, and jest only lets a factory close over names it can see.
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush }),
@@ -44,9 +43,7 @@ jest.mock('expo-router', () => ({
 
 const createRequest = donationService.createDonationRequest as jest.Mock;
 
-// A draft as the edge function hands it over: already validated, already shaped
-// like the request columns.
-const draft: RequestDraft = {
+const draft: RequestFields = {
   recipient_name: 'Mona Fahmy',
   blood_group: 'O-',
   hospital_name: 'Wadi El Nil Hospital',
@@ -59,20 +56,25 @@ const draft: RequestDraft = {
 };
 
 const onPosted = jest.fn();
-const onDiscard = jest.fn();
+const onClose = jest.fn();
+
+const queryClient = new QueryClient();
+const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
 
 const renderCard = (postedId?: string) =>
   render(
-    <ThemeProvider>
-      <AuthProvider>
-        <RequestDraftCard
-          draft={draft}
-          postedId={postedId}
-          onPosted={onPosted}
-          onDiscard={onDiscard}
-        />
-      </AuthProvider>
-    </ThemeProvider>,
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <AuthProvider>
+          <RequestDraftCard
+            draft={draft}
+            postedId={postedId}
+            onPosted={onPosted}
+            onClose={onClose}
+          />
+        </AuthProvider>
+      </ThemeProvider>
+    </QueryClientProvider>,
   );
 
 const PROFILE = { data: { display_name: 'Demo Donor' } };
@@ -80,9 +82,6 @@ const PROFILE = { data: { display_name: 'Demo Donor' } };
 describe('RequestDraftCard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    // Reset rather than mockReturnValueOnce: AuthProvider resolves its session
-    // asynchronously, so the card renders more than once and a one-shot mock is
-    // spent before the press happens.
     mockUseProfile.mockReturnValue(PROFILE);
   });
 
@@ -96,8 +95,6 @@ describe('RequestDraftCard', () => {
     expect(createRequest).not.toHaveBeenCalled();
   });
 
-  // The model proposes the row; the requester comes from the session, so the
-  // insert lands under the same policy as the form.
   test('stamps the signed-in user onto the row rather than trusting the draft', async () => {
     createRequest.mockResolvedValue({ id: 'req-1' });
     renderCard();
@@ -112,6 +109,7 @@ describe('RequestDraftCard', () => {
       requester_email: session.user.email,
     });
     expect(onPosted).toHaveBeenCalledWith('req-1');
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['requests'] });
   });
 
   test('confirms once even when the button is pressed twice', async () => {
@@ -128,8 +126,6 @@ describe('RequestDraftCard', () => {
     expect(createRequest).toHaveBeenCalledTimes(1);
   });
 
-  // The posted state lives on the message, not in this component, because a
-  // recycled FlatList row would otherwise offer to post the same request again.
   test('offers a link instead of a confirm button once it has been posted', async () => {
     renderCard('req-1');
 
@@ -155,10 +151,6 @@ describe('RequestDraftCard', () => {
     expect(screen.getByLabelText('Confirm and post')).toBeTruthy();
   });
 
-  // The web card had the sharper version of this: it read uid off a null user
-  // and reported a failed post that never left the browser. Here the session
-  // guard stopped the crash, but display_name fell back to an empty string, so a
-  // request could go up with no requester name against it.
   test('waits for the profile rather than posting a blank requester name', async () => {
     mockUseProfile.mockReturnValue({ data: undefined } as never);
     renderCard();
@@ -174,18 +166,21 @@ describe('RequestDraftCard', () => {
 
     fireEvent.press(await screen.findByLabelText('Discard this draft'));
 
-    expect(onDiscard).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledWith('dismissed');
     expect(createRequest).not.toHaveBeenCalled();
   });
 
-  // The card is deliberately read-only, so the way out of a typo is the form the
-  // draft columns already match.
   test('hands the draft to the full form when a field needs editing', async () => {
     renderCard();
 
     fireEvent.press(await screen.findByLabelText('Open in the full form'));
 
-    expect(mockPush).toHaveBeenCalledWith({ pathname: '/create', params: { ...draft } });
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/create',
+      params: { draft: JSON.stringify(draft) },
+    });
+    // Otherwise the card could still post what the form is about to post.
+    expect(onClose).toHaveBeenCalledWith('moved');
     expect(createRequest).not.toHaveBeenCalled();
   });
 });

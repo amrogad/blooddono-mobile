@@ -2,11 +2,12 @@ import { View, Text, Pressable, StyleSheet, I18nManager } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 
-import { spacing, radius, fonts, type, shadow } from '@/constants/theme';
+import { radius, fonts, type, shadow } from '@/constants/theme';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/providers/ThemeProvider';
 import { BloodRoundel } from '@/components/BloodRoundel';
 import { UrgencyPill } from '@/components/Pills';
+import { localizeCity, placeName } from '@/utils/places';
 import { getUrgency, formatNeededBy } from '@/utils/urgency';
 import type { PendingRequest } from '@/services/donationService';
 
@@ -14,10 +15,9 @@ type Props = {
   item: PendingRequest;
   nearHome?: boolean;
   onPress: () => void;
-  onDonate?: () => void;
 };
 
-export function RequestCard({ item, nearHome, onPress, onDonate }: Props) {
+export function RequestCard({ item, nearHome, onPress }: Props) {
   const { colors, styles } = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const urgency = getUrgency(item.donation_date, item.donation_time);
@@ -39,20 +39,20 @@ export function RequestCard({ item, nearHome, onPress, onDonate }: Props) {
             </Text>
             <Text style={styles.meta} numberOfLines={1}>
               {nearHome
-                ? t('card.cityNear', { city: item.recipient_city })
-                : t('card.cityGov', { city: item.recipient_city, gov: item.recipient_governorate })}
+                ? t('card.cityNear', { city: localizeCity(item.recipient_city) })
+                : placeName(item.recipient_city, item.recipient_governorate)}
             </Text>
           </View>
           <UrgencyPill level={urgency.level} />
         </View>
-        <Text style={[styles.needed, { color: critical ? colors.primary : colors.ink }]}>
+        <Text style={[styles.needed, { color: critical ? colors.primaryText : colors.ink }]}>
           {t('card.needed', { when: formatNeededBy(item.donation_date, item.donation_time) })}
         </Text>
       </Pressable>
       <View style={styles.actions}>
         <Pressable
           style={({ pressed }) => [styles.donate, pressed && styles.pressed]}
-          onPress={onDonate ?? onPress}
+          onPress={onPress}
           accessibilityRole="button"
           accessibilityLabel={t('card.canDonate')}
         >
