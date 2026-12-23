@@ -1,17 +1,17 @@
 import { useState } from 'react';
 import { View, Text, FlatList, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
-import { Picker } from '@react-native-picker/picker';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
-import { searchDonors, DonorMatch } from '@/services/profileService';
+import { searchDonors } from '@/services/profileService';
 import { useAuth } from '@/providers/AuthProvider';
 import { useProfile } from '@/hooks/useProfile';
 import { Avatar } from '@/components/Avatar';
 import { BloodRoundel } from '@/components/BloodRoundel';
+import { ErrorNotice } from '@/components/ErrorNotice';
+import { CitySelect, GovernorateSelect } from '@/components/form/PlaceSelects';
 import { BLOOD_GROUPS, compatibleDonorsFor } from '@/utils/bloodCompat';
-import governorates from '@/data/governorates.json';
-import cities from '@/data/cities.json';
+import { placeName } from '@/utils/places';
 import { spacing, radius, fonts, type } from '@/constants/theme';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/providers/ThemeProvider';
@@ -23,20 +23,16 @@ export default function FindDonors() {
   const { t } = useTranslation();
 
   const [bloodGroup, setBloodGroup] = useState('');
-  // null means the picker hasn't been touched, so it falls back to the user's
-  // own governorate. An empty string means they deliberately cleared it, which
-  // is why this isn't just `governorate || profile.governorate` — that would
-  // snap the selection back every time they picked the blank option.
+  // null until the picker is touched, so clearing it does not snap back to the
+  // user's own governorate.
   const [governorate, setGovernorate] = useState<string | null>(null);
   const [city, setCity] = useState('');
 
   const activeGovernorate = governorate ?? profile?.governorate ?? '';
 
-  const selectedGov = governorates.find((g) => g.name === activeGovernorate);
-  const filteredCities = cities.filter((c) => c.governorate_id === selectedGov?.id);
   const enabled = !!bloodGroup && !!activeGovernorate;
 
-  const { data, isFetching, error } = useQuery({
+  const { data, isFetching, isError, refetch } = useQuery({
     queryKey: ['donors', bloodGroup, activeGovernorate, city],
     queryFn: () => searchDonors(bloodGroup, activeGovernorate, city || null),
     enabled,
@@ -74,36 +70,20 @@ export default function FindDonors() {
         </View>
       ) : null}
 
-      <View style={styles.pickerWrap}>
-        <Picker
-          selectedValue={activeGovernorate}
-          onValueChange={(v) => {
-            setGovernorate(v);
-            setCity('');
-          }}
-          style={styles.picker}
-          dropdownIconColor={colors.ink}
-        >
-          <Picker.Item label={t('donors.governorate')} value="" />
-          {governorates.map((g) => (
-            <Picker.Item key={g.id} label={g.name} value={g.name} />
-          ))}
-        </Picker>
-      </View>
-      <View style={styles.pickerWrap}>
-        <Picker
-          selectedValue={city}
-          onValueChange={setCity}
-          enabled={!!selectedGov}
-          style={styles.picker}
-          dropdownIconColor={colors.ink}
-        >
-          <Picker.Item label={t('donors.anyCity')} value="" />
-          {filteredCities.map((c) => (
-            <Picker.Item key={c.id} label={c.name} value={c.name} />
-          ))}
-        </Picker>
-      </View>
+      <GovernorateSelect
+        value={activeGovernorate}
+        placeholder={t('donors.governorate')}
+        onChange={(value) => {
+          setGovernorate(value);
+          setCity('');
+        }}
+      />
+      <CitySelect
+        governorate={activeGovernorate}
+        value={city}
+        placeholder={t('donors.anyCity')}
+        onChange={setCity}
+      />
     </View>
   );
 
@@ -123,7 +103,7 @@ export default function FindDonors() {
                 {item.display_name ?? t('donors.anonymous')}
               </Text>
               <Text style={styles.donorMeta} numberOfLines={1}>
-                {t('card.cityGov', { city: item.city, gov: item.governorate })}
+                {placeName(item.city, item.governorate)}
               </Text>
             </View>
             <BloodRoundel group={item.blood_group} size={38} variant="tint" />
@@ -134,9 +114,9 @@ export default function FindDonors() {
             {!enabled ? (
               <Text style={styles.stateText}>{t('donors.emptyPrompt')}</Text>
             ) : isFetching ? (
-              <ActivityIndicator color={colors.accent} />
-            ) : error ? (
-              <Text style={styles.stateText}>{(error as Error).message}</Text>
+              <ActivityIndicator color={colors.primary} />
+            ) : isError ? (
+              <ErrorNotice onRetry={refetch} />
             ) : (
               <Text style={styles.stateText}>{t('donors.emptyResults')}</Text>
             )}
@@ -151,7 +131,7 @@ const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   listContent: { paddingBottom: spacing.xl },
-  header: { paddingHorizontal: spacing.lg, paddingTop: 60, gap: spacing.sm },
+  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm },
   title: { ...type.h1, color: colors.ink },
   subtitle: { ...type.small, color: colors.textMuted },
   roundelRow: { flexDirection: 'row', gap: 6, marginTop: spacing.sm },
@@ -175,18 +155,6 @@ const makeStyles = (colors: ThemeColors) =>
     backgroundColor: colors.crimsonTint,
   },
   stripText: { flex: 1, fontFamily: fonts.regular, fontSize: 12, color: colors.textBody },
-  stripBold: { fontFamily: fonts.semibold, color: colors.ink },
-  pickerWrap: {
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: 13,
-    overflow: 'hidden',
-    backgroundColor: colors.white,
-  },
-  picker: {
-    color: colors.ink,
-    backgroundColor: colors.white,
-  },
   donor: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -197,7 +165,7 @@ const makeStyles = (colors: ThemeColors) =>
     padding: spacing.md,
     marginHorizontal: spacing.lg,
     marginTop: spacing.sm,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
   },
   donorText: { flex: 1, minWidth: 0 },
   donorName: { ...type.bodyBold, color: colors.ink },

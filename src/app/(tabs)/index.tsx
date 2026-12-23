@@ -1,27 +1,23 @@
 import { useMemo, useState } from 'react';
 import { View, Text, SectionList, StyleSheet, Pressable, RefreshControl } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 
-import { getPendingRequests, PendingRequest } from '@/services/donationService';
 import { useAuth } from '@/providers/AuthProvider';
 import { useProfile } from '@/hooks/useProfile';
-import { sortByProximity } from '@/utils/proximity';
-import { getUrgency, requestDateTime, type SectionKey } from '@/utils/urgency';
+import { usePendingRequests } from '@/hooks/useRequests';
+import { localizeCity } from '@/utils/places';
+import { requestSections } from '@/utils/requestSections';
+import { getUrgency } from '@/utils/urgency';
 import { canDonate } from '@/utils/bloodCompat';
 import { spacing, radius, fonts, type } from '@/constants/theme';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/providers/ThemeProvider';
 import { BrandHeader } from '@/components/BrandHeader';
+import { ErrorNotice } from '@/components/ErrorNotice';
 import { RequestCard } from '@/components/RequestCard';
 import { SkeletonCard } from '@/components/SkeletonCard';
-
-const isCritical = (r: PendingRequest) => {
-  const l = getUrgency(r.donation_date, r.donation_time).level;
-  return l === 'critical' || l === 'pastdue';
-};
 
 export default function Requests() {
   const router = useRouter();
@@ -29,36 +25,19 @@ export default function Requests() {
   const { t } = useTranslation();
   const { session } = useAuth();
   const { data: profile } = useProfile(session?.user.id);
-  const { data, isLoading, error, refetch, isRefetching } = useQuery({
-    queryKey: ['pendingRequests'],
-    queryFn: getPendingRequests,
-  });
+  const { data, isPending, refetch, isRefetching } = usePendingRequests();
 
   const [onlyMatches, setOnlyMatches] = useState(false);
-  const myGroup = profile?.blood_group as string | undefined;
+  const myGroup = profile?.blood_group;
 
   const sections = useMemo(() => {
-    if (!data) return [];
-    let list = sortByProximity(data, profile?.governorate, profile?.city);
-    if (onlyMatches && myGroup) list = list.filter((r) => canDonate(myGroup, r.blood_group));
-
-    const buckets: Record<SectionKey, PendingRequest[]> = { today: [], week: [], later: [] };
-    for (const r of list) buckets[getUrgency(r.donation_date, r.donation_time).sectionKey].push(r);
-    (Object.keys(buckets) as SectionKey[]).forEach((k) =>
-      buckets[k].sort(
-        (a, b) =>
-          requestDateTime(a.donation_date, a.donation_time).getTime() -
-          requestDateTime(b.donation_date, b.donation_time).getTime(),
-      ),
-    );
-
-    const critical = buckets.today.filter(isCritical).length;
-    return [
-      { key: 'today' as SectionKey, accent: true, criticalCount: critical, data: buckets.today },
-      { key: 'week' as SectionKey, accent: false, criticalCount: 0, data: buckets.week },
-      { key: 'later' as SectionKey, accent: false, criticalCount: 0, data: buckets.later },
-    ].filter((s) => s.data.length > 0);
+    const matches = (data ?? []).filter((r) => !onlyMatches || canDonate(myGroup, r.blood_group));
+    return requestSections(matches, { governorate: profile?.governorate, city: profile?.city });
   }, [data, profile?.governorate, profile?.city, onlyMatches, myGroup]);
+  const criticalToday =
+    sections
+      .find((section) => section.key === 'today')
+      ?.data.filter((r) => getUrgency(r.donation_date, r.donation_time).level === 'critical').length ?? 0;
 
   const total = data?.length ?? 0;
   const nearCount = profile?.governorate
@@ -80,6 +59,7 @@ export default function Requests() {
           <Pressable
             onPress={() => setOnlyMatches((v) => !v)}
             style={[styles.chip, onlyMatches && styles.chipActive]}
+            hitSlop={{ top: 6, bottom: 6 }}
             accessibilityRole="switch"
             accessibilityState={{ checked: onlyMatches }}
           >
@@ -88,7 +68,7 @@ export default function Requests() {
           {profile?.city ? (
             <View style={styles.cityChip}>
               <Feather name="map-pin" size={12} color={colors.textBody} />
-              <Text style={styles.cityChipText}>{profile.city}</Text>
+              <Text style={styles.cityChipText}>{localizeCity(profile.city)}</Text>
             </View>
           ) : null}
         </View>
@@ -96,7 +76,7 @@ export default function Requests() {
     </View>
   );
 
-  if (isLoading) {
+  if (isPending) {
     return (
       <View style={styles.screen}>
         {header}
@@ -109,17 +89,11 @@ export default function Requests() {
     );
   }
 
-  if (error) {
+  if (!data) {
     return (
       <View style={styles.screen}>
         {header}
-        <View style={styles.centered}>
-          <Text style={styles.emptyTitle}>{t('requests.errorTitle')}</Text>
-          <Text style={styles.emptyBody}>{t('requests.errorBody')}</Text>
-          <Pressable style={styles.retryButton} onPress={() => refetch()} accessibilityRole="button">
-            <Text style={styles.retryText}>{t('common.retry')}</Text>
-          </Pressable>
-        </View>
+        <ErrorNotice onRetry={refetch} />
       </View>
     );
   }
@@ -133,19 +107,19 @@ export default function Requests() {
         stickySectionHeadersEnabled={false}
         contentContainerStyle={styles.listContent}
         refreshControl={
-          <RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={colors.accent} />
+          <RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={colors.primary} />
         }
         initialNumToRender={8}
         windowSize={7}
         removeClippedSubviews
         renderSectionHeader={({ section }) => (
           <View style={styles.sectionHeader}>
-            {section.accent ? <View style={styles.sectionDot} /> : null}
-            <Text style={[styles.sectionTitle, section.accent && styles.sectionTitleAccent]}>
+            {section.key === 'today' ? <View style={styles.sectionDot} /> : null}
+            <Text style={[styles.sectionTitle, section.key === 'today' && styles.sectionTitleAccent]}>
               {t(`urgency.section.${section.key}`)}
             </Text>
-            {section.criticalCount ? (
-              <Text style={[styles.sectionTitle, styles.sectionMeta]}>· {t('requests.criticalCount', { count: section.criticalCount })}</Text>
+            {section.key === 'today' && criticalToday ? (
+              <Text style={[styles.sectionTitle, styles.sectionTitleAccent]}>· {t('requests.criticalCount', { count: criticalToday })}</Text>
             ) : null}
           </View>
         )}
@@ -175,16 +149,8 @@ const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
     centered: { alignItems: 'center', justifyContent: 'center', padding: spacing.xl, paddingTop: spacing.xxl, gap: spacing.sm },
-    emptyTitle: { ...type.h3, color: colors.text },
+    emptyTitle: { ...type.h3, color: colors.ink },
     emptyBody: { ...type.body, color: colors.textMuted, textAlign: 'center' },
-    retryButton: {
-      marginTop: spacing.md,
-      paddingHorizontal: spacing.xl,
-      paddingVertical: 10,
-      backgroundColor: colors.primary,
-      borderRadius: radius.control,
-    },
-    retryText: { color: colors.onPrimary, fontFamily: fonts.bold, fontSize: 14 },
     skeletonList: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.md },
     listContent: { paddingBottom: spacing.xl },
     filters: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
@@ -222,7 +188,6 @@ const makeStyles = (colors: ThemeColors) =>
     },
     sectionDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary },
     sectionTitle: { fontFamily: fonts.bold, fontSize: 10.5, letterSpacing: 1, color: colors.textMuted, textTransform: 'uppercase' },
-    sectionTitleAccent: { color: colors.primary },
-    sectionMeta: { color: colors.primary },
+    sectionTitleAccent: { color: colors.primaryText },
     itemWrap: { paddingHorizontal: spacing.lg, marginBottom: spacing.md },
   });

@@ -57,8 +57,6 @@ export default function Assistant() {
     [messages, loading, t, locale],
   );
 
-  // Posting and discarding are recorded on the message, not inside the card, so
-  // a recycled row cannot come back offering to post the same request twice.
   const updateMessage = useCallback((index: number, patch: Partial<Message>) => {
     setMessages((prev) => prev.map((m, i) => (i === index ? { ...m, ...patch } : m)));
   }, []);
@@ -74,15 +72,15 @@ export default function Assistant() {
             <ReplyText text={item.text} style={[styles.bubbleText, styles.aiText]} />
           )}
         </View>
-        {item.draft && !item.discarded && (
+        {item.draft && !item.closed && (
           <RequestDraftCard
             draft={item.draft}
             postedId={item.postedId}
             onPosted={(id) => updateMessage(index, { postedId: id })}
-            onDiscard={() => updateMessage(index, { discarded: true })}
+            onClose={(closed) => updateMessage(index, { closed })}
           />
         )}
-        {item.discarded && <Text style={styles.discarded}>{t('draft.dismissed')}</Text>}
+        {item.closed && <Text style={styles.closed}>{t(`draft.${item.closed}`)}</Text>}
       </View>
     );
   };
@@ -173,7 +171,7 @@ const makeStyles = (colors: ThemeColors) =>
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingTop: 60,
+    paddingTop: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.md,
   },
@@ -197,9 +195,9 @@ const makeStyles = (colors: ThemeColors) =>
     borderColor: colors.border,
   },
   chipPressed: { opacity: 0.7 },
-  chipText: { ...type.body, color: colors.text },
+  chipText: { ...type.body, color: colors.ink },
   row: { gap: spacing.sm },
-  discarded: {
+  closed: {
     ...type.small,
     color: colors.textMuted,
     fontStyle: 'italic',
@@ -218,7 +216,7 @@ const makeStyles = (colors: ThemeColors) =>
   },
   aiBubble: {
     alignSelf: 'flex-start',
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
     borderBottomLeftRadius: radius.sm,
@@ -230,7 +228,7 @@ const makeStyles = (colors: ThemeColors) =>
   inputArea: {
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     padding: spacing.md,
     paddingBottom: spacing.lg,
     gap: spacing.xs,
@@ -250,7 +248,7 @@ const makeStyles = (colors: ThemeColors) =>
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     ...type.body,
-    color: colors.text,
+    color: colors.ink,
     maxHeight: 120,
     borderWidth: 1,
     borderColor: colors.border,
@@ -265,5 +263,4 @@ const makeStyles = (colors: ThemeColors) =>
   },
   sendButtonDisabled: { backgroundColor: colors.border },
   sendButtonPressed: { opacity: 0.8 },
-  sendButtonText: { color: colors.white, fontSize: 20, fontFamily: fonts.bold },
 });

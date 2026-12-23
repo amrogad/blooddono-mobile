@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, ActivityIndicator, StyleSheet, Alert } from 'react-native';
+import { View, Text, Pressable, ScrollView, ActivityIndicator, StyleSheet, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -7,9 +7,11 @@ import { useTranslation } from 'react-i18next';
 import { createFund } from '@/services/fundService';
 import { useAuth } from '@/providers/AuthProvider';
 import { useProfile } from '@/hooks/useProfile';
+import { Field, Input, TextField } from '@/components/form/Field';
 import { spacing, radius, fonts, type } from '@/constants/theme';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/providers/ThemeProvider';
+import { friendlyError } from '@/utils/errors';
 
 const PRESETS = [50, 100, 250, 500];
 
@@ -32,7 +34,7 @@ export default function Payment() {
     mutationFn: () =>
       createFund({
         user_id: session!.user.id,
-        name: profile?.display_name ?? session!.user.email ?? '',
+        name: profile?.display_name ?? '',
         email: session!.user.email ?? '',
         amount: parseFloat(amount),
       }),
@@ -42,7 +44,7 @@ export default function Payment() {
         { text: t('payment.ok'), onPress: () => router.replace('/funds') },
       ]);
     },
-    onError: (e: Error) => Alert.alert(t('payment.failed'), e.message),
+    onError: (e) => Alert.alert(t('payment.failed'), friendlyError(e)),
   });
 
   const handleSubmit = () => {
@@ -60,66 +62,63 @@ export default function Payment() {
       <Text style={styles.pageTitle}>{t('payment.title')}</Text>
       <Text style={styles.pageSubtitle}>{t('payment.subtitle')}</Text>
 
-      <Text style={styles.label}>{t('payment.amount')}</Text>
-      <View style={styles.presetRow}>
-        {PRESETS.map((p) => {
-          const on = amount === String(p);
-          return (
-            <Pressable
-              key={p}
-              onPress={() => {
-                setAmount(String(p));
-                setAmountError('');
-              }}
-              style={[styles.preset, on && styles.presetOn]}
-            >
-              <Text style={[styles.presetText, on && styles.presetTextOn]}>EGP {p}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      <TextInput
-        style={styles.input}
-        placeholder={t('payment.otherPlaceholder')}
-        placeholderTextColor={colors.textMuted}
-        keyboardType="decimal-pad"
-        value={amount}
-        onChangeText={(t) => {
-          setAmount(t);
-          setAmountError('');
-        }}
-      />
+      <Text style={styles.demoNote}>{t('payment.demoNote')}</Text>
+
+      <Field label={t('payment.amount')}>
+        <View style={styles.presetRow}>
+          {PRESETS.map((p) => {
+            const on = amount === String(p);
+            return (
+              <Pressable
+                key={p}
+                onPress={() => {
+                  setAmount(String(p));
+                  setAmountError('');
+                }}
+                style={[styles.preset, on && styles.presetOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+              >
+                <Text style={[styles.presetText, on && styles.presetTextOn]}>EGP {p}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Input
+          accessibilityLabel={t('payment.otherPlaceholder')}
+          placeholder={t('payment.otherPlaceholder')}
+          keyboardType="decimal-pad"
+          value={amount}
+          onChangeText={(text) => {
+            setAmount(text);
+            setAmountError('');
+          }}
+        />
+      </Field>
       {amountError ? <Text style={styles.fieldError}>{amountError}</Text> : null}
 
-      <Text style={styles.label}>{t('payment.cardNumber')}</Text>
-      <TextInput
-        style={styles.input}
+      <TextField
+        label={t('payment.cardNumber')}
         placeholder="4242 4242 4242 4242"
-        placeholderTextColor={colors.textMuted}
         keyboardType="number-pad"
         maxLength={19}
         value={cardNumber}
         onChangeText={setCardNumber}
       />
-
       <View style={styles.row}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.label}>{t('payment.expiry')}</Text>
-          <TextInput
-            style={styles.input}
+          <TextField
+            label={t('payment.expiry')}
             placeholder="MM / YY"
-            placeholderTextColor={colors.textMuted}
             maxLength={7}
             value={expiry}
             onChangeText={setExpiry}
           />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.label}>{t('payment.cvc')}</Text>
-          <TextInput
-            style={styles.input}
+          <TextField
+            label={t('payment.cvc')}
             placeholder="123"
-            placeholderTextColor={colors.textMuted}
             keyboardType="number-pad"
             maxLength={3}
             value={cvc}
@@ -151,7 +150,7 @@ const makeStyles = (colors: ThemeColors) =>
   container: { padding: spacing.lg, gap: spacing.sm },
   pageTitle: { ...type.h2, color: colors.ink },
   pageSubtitle: { ...type.small, color: colors.textMuted, marginBottom: spacing.sm },
-  label: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.ink, marginTop: spacing.md, marginBottom: 6 },
+  demoNote: { ...type.small, color: colors.textBody, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.surface },
   presetRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.sm },
   preset: {
     flex: 1,
@@ -159,25 +158,13 @@ const makeStyles = (colors: ThemeColors) =>
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.borderStrong,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     alignItems: 'center',
     justifyContent: 'center',
   },
   presetOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   presetText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.textBody },
   presetTextOn: { color: colors.onInk },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: 13,
-    paddingHorizontal: 15,
-    height: 48,
-    justifyContent: 'center',
-    fontFamily: fonts.regular,
-    fontSize: 15,
-    backgroundColor: colors.white,
-    color: colors.ink,
-  },
   fieldError: { color: colors.error, fontFamily: fonts.medium, fontSize: 13, marginTop: 4 },
   row: { flexDirection: 'row', gap: spacing.md },
   submit: {

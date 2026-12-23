@@ -1,4 +1,4 @@
-import { View, Text, Pressable, ActivityIndicator, StyleSheet, ScrollView, Switch, I18nManager } from 'react-native';
+import { View, Text, Pressable, ActivityIndicator, StyleSheet, ScrollView, Switch, I18nManager, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -8,15 +8,18 @@ import { useAuth } from '@/providers/AuthProvider';
 import { useLocale } from '@/providers/LocaleProvider';
 import { useProfile } from '@/hooks/useProfile';
 import { Avatar } from '@/components/Avatar';
+import { ErrorNotice } from '@/components/ErrorNotice';
 import { spacing, radius, fonts, type } from '@/constants/theme';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles, useTheme } from '@/providers/ThemeProvider';
 import { updateProfile, type Profile } from '@/services/profileService';
+import { friendlyError } from '@/utils/errors';
+import { placeName } from '@/utils/places';
 
-export default function Profile() {
+export default function ProfileScreen() {
   const router = useRouter();
   const { session, signOut } = useAuth();
-  const { data: profile, isLoading } = useProfile(session?.user.id);
+  const { data: profile, isPending, refetch } = useProfile(session?.user.id);
   const { colors, styles } = useThemedStyles(makeStyles);
   const { scheme, toggle } = useTheme();
   const { t } = useTranslation();
@@ -33,56 +36,60 @@ export default function Profile() {
       );
       return { prev };
     },
-    onError: (_err, _value, ctx) => {
+    onError: (error, _value, ctx) => {
       queryClient.setQueryData(['profile', session?.user.id], ctx?.prev);
+      Alert.alert(friendlyError(error));
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['profile', session?.user.id] });
     },
   });
 
-  if (isLoading) {
+  if (isPending) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator color={colors.accent} />
+        <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
 
-  const location = profile?.governorate
-    ? `${profile.city ? `${profile.city}, ` : ''}${profile.governorate}`
-    : '—';
+  const handleSignOut = () => signOut().catch((error) => Alert.alert(friendlyError(error)));
 
   return (
     <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.container}>
-      <View style={styles.header}>
-        <Avatar uri={profile?.photo_url} size={62} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.name} numberOfLines={1}>
-            {profile?.display_name ?? t('profile.unnamed')}
-          </Text>
-          <View style={styles.headerMeta}>
-            {profile?.blood_group ? (
-              <View style={styles.groupBadge}>
-                <Text style={styles.groupBadgeText}>{profile.blood_group}</Text>
-              </View>
-            ) : null}
-            {profile?.role ? <Text style={styles.role}>{t(`auth.role.${profile.role}`)}</Text> : null}
+      {profile ? (
+        <View style={styles.header}>
+          <Avatar uri={profile.photo_url} size={62} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.name} numberOfLines={1}>
+              {profile.display_name ?? t('profile.unnamed')}
+            </Text>
+            <View style={styles.headerMeta}>
+              {profile.blood_group ? (
+                <View style={styles.groupBadge}>
+                  <Text style={styles.groupBadgeText}>{profile.blood_group}</Text>
+                </View>
+              ) : null}
+              <Text style={styles.role}>{t(`auth.role.${profile.role}`)}</Text>
+            </View>
           </View>
+          <Pressable
+            style={styles.editIcon}
+            hitSlop={4}
+            onPress={() => router.push('/profile-edit')}
+            accessibilityRole="button"
+            accessibilityLabel={t('profile.editProfile')}
+          >
+            <Feather name="edit-2" size={15} color={colors.textBody} />
+          </Pressable>
         </View>
-        <Pressable
-          style={styles.editIcon}
-          onPress={() => router.push('/profile-edit')}
-          accessibilityRole="button"
-          accessibilityLabel={t('profile.editProfile')}
-        >
-          <Feather name="edit-2" size={15} color={colors.textBody} />
-        </Pressable>
-      </View>
+      ) : (
+        <ErrorNotice onRetry={refetch} />
+      )}
 
       <View style={styles.card}>
-        <InfoRow icon="mail" label={t('profile.email')} value={session?.user.email ?? '—'} />
-        <InfoRow icon="map-pin" label={t('profile.location')} value={location} divider />
+        <InfoRow icon="mail" label={t('profile.email')} value={session?.user.email ?? ''} />
+        <InfoRow icon="map-pin" label={t('profile.location')} value={placeName(profile?.city ?? null, profile?.governorate ?? null)} divider />
       </View>
 
       <View style={styles.card}>
@@ -121,6 +128,9 @@ export default function Profile() {
             <Pressable
               onPress={() => setLocale('en')}
               style={[styles.langOption, locale === 'en' && styles.langOptionActive]}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityState={{ selected: locale === 'en' }}
               accessibilityLabel="English"
             >
               <Text style={[styles.langText, locale === 'en' && styles.langTextActive]}>EN</Text>
@@ -128,6 +138,9 @@ export default function Profile() {
             <Pressable
               onPress={() => setLocale('ar')}
               style={[styles.langOption, locale === 'ar' && styles.langOptionActive]}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityState={{ selected: locale === 'ar' }}
               accessibilityLabel="العربية"
             >
               <Text style={[styles.langText, locale === 'ar' && styles.langTextActive]}>ع</Text>
@@ -138,7 +151,7 @@ export default function Profile() {
 
       <Pressable
         style={({ pressed }) => [styles.signOut, pressed && { opacity: 0.85 }]}
-        onPress={signOut}
+        onPress={handleSignOut}
         accessibilityRole="button"
         accessibilityLabel={t('profile.signOut')}
       >
@@ -200,7 +213,7 @@ function ActionRow({
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background },
-  container: { padding: spacing.lg, paddingTop: 64, gap: spacing.md },
+  container: { padding: spacing.lg, paddingTop: spacing.md, gap: spacing.md },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   name: { fontFamily: fonts.display, fontSize: 20, color: colors.ink, letterSpacing: -0.3 },
   headerMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 4 },
@@ -211,14 +224,14 @@ const makeStyles = (colors: ThemeColors) =>
     width: 36,
     height: 36,
     borderRadius: radius.control,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   card: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.card,
@@ -238,7 +251,7 @@ const makeStyles = (colors: ThemeColors) =>
   langTextActive: { color: colors.onPrimary },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },
   signOut: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.borderStrong,
     borderRadius: radius.card,

@@ -1,14 +1,16 @@
-import { memo } from 'react';
 import { View, Text, FlatList, StyleSheet, Pressable, RefreshControl, ActivityIndicator, I18nManager } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getFunds, Fund } from '@/services/fundService';
+import { getFunds, type Fund } from '@/services/fundService';
+import { ErrorNotice } from '@/components/ErrorNotice';
 import { spacing, radius, fonts, type } from '@/constants/theme';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/providers/ThemeProvider';
+import { formatDay, localDate } from '@/utils/urgency';
 
 function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -16,7 +18,7 @@ function initials(name: string) {
   return (parts[0][0] + (parts[1]?.[0] ?? '')).toUpperCase();
 }
 
-const FundRow = memo(function FundRow({ item }: { item: Fund }) {
+function FundRow({ item }: { item: Fund }) {
   const { colors, styles } = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const label = (item.name ?? '').trim() || t('funds.anonymous');
@@ -35,19 +37,20 @@ const FundRow = memo(function FundRow({ item }: { item: Fund }) {
           {label}
         </Text>
         <Text style={styles.rowDate}>
-          {new Date(item.paid_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+          {formatDay(localDate(new Date(item.paid_at)), '')}
         </Text>
       </View>
       <Text style={styles.rowAmount}>EGP {Number(item.amount).toLocaleString()}</Text>
     </View>
   );
-});
+}
 
 export default function Funds() {
   const router = useRouter();
   const { colors, styles } = useThemedStyles(makeStyles);
   const { t } = useTranslation();
-  const { data, isLoading, error, refetch, isRefetching } = useQuery({
+  const insets = useSafeAreaInsets();
+  const { data, isPending, refetch, isRefetching } = useQuery({
     queryKey: ['funds'],
     queryFn: getFunds,
   });
@@ -57,8 +60,8 @@ export default function Funds() {
 
   const header = (
     <View style={styles.headerWrap}>
-      <View style={styles.topBar}>
-        <Pressable style={styles.backBtn} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('funds.back')}>
+      <View style={[styles.topBar, { paddingTop: insets.top + spacing.sm }]}>
+        <Pressable style={styles.backBtn} hitSlop={4} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('funds.back')}>
           <Feather name={I18nManager.isRTL ? 'chevron-right' : 'chevron-left'} size={20} color={colors.ink} />
         </Pressable>
         <Text style={styles.topTitle}>{t('funds.title')}</Text>
@@ -86,9 +89,9 @@ export default function Funds() {
             <Text style={styles.otherBtnText}>{t('funds.other')}</Text>
           </Pressable>
         </View>
-        <View style={styles.secureRow}>
-          <Feather name="lock" size={11} color="#9C938E" />
-          <Text style={styles.secureText}>{t('funds.secure')}</Text>
+        <View style={styles.demoRow}>
+          <Feather name="info" size={11} color="#9C938E" />
+          <Text style={styles.demoText}>{t('funds.demo')}</Text>
         </View>
       </View>
 
@@ -96,7 +99,7 @@ export default function Funds() {
         <Text style={styles.ledgerHeadLabel}>{t('funds.recentLabel')}</Text>
         {count > 0 ? (
           <Text style={styles.ledgerHeadCount}>
-            {count} {count === 1 ? t('funds.person') : t('funds.people')}
+            {t('funds.count', { count })}
           </Text>
         ) : null}
       </View>
@@ -111,15 +114,15 @@ export default function Funds() {
         ListHeaderComponent={header}
         contentContainerStyle={styles.listContent}
         refreshControl={
-          <RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={colors.accent} />
+          <RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={colors.primary} />
         }
         renderItem={({ item }) => <FundRow item={item} />}
         ListEmptyComponent={
           <View style={styles.state}>
-            {isLoading ? (
-              <ActivityIndicator color={colors.accent} />
-            ) : error ? (
-              <Text style={styles.stateText}>{t('funds.errorBody')}</Text>
+            {isPending ? (
+              <ActivityIndicator color={colors.primary} />
+            ) : !data ? (
+              <ErrorNotice onRetry={refetch} />
             ) : (
               <Text style={styles.stateText}>{t('funds.emptyBody')}</Text>
             )}
@@ -140,12 +143,12 @@ const makeStyles = (colors: ThemeColors) =>
   screen: { flex: 1, backgroundColor: colors.background },
   listContent: { paddingBottom: spacing.xl },
   headerWrap: { paddingHorizontal: spacing.lg },
-  topBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingTop: 58, paddingBottom: spacing.md },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingBottom: spacing.md },
   backBtn: {
     width: 36,
     height: 36,
     borderRadius: radius.control,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',
@@ -168,8 +171,8 @@ const makeStyles = (colors: ThemeColors) =>
     justifyContent: 'center',
   },
   otherBtnText: { fontFamily: fonts.bold, fontSize: 14, color: '#FBF8F4' },
-  secureRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.md },
-  secureText: { fontFamily: fonts.regular, fontSize: 11, color: '#9C938E' },
+  demoRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.md },
+  demoText: { fontFamily: fonts.regular, fontSize: 11, color: '#9C938E' },
   ledgerHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.xl, marginBottom: spacing.sm },
   ledgerHeadLabel: { fontFamily: fonts.bold, fontSize: 10.5, letterSpacing: 1, color: colors.textMuted },
   ledgerHeadCount: { ...type.small, color: colors.textMuted },
@@ -177,7 +180,7 @@ const makeStyles = (colors: ThemeColors) =>
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.card,
