@@ -4,19 +4,15 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const isEmail = (v: string) => EMAIL_RE.test(v.trim());
 
-export const friendlyAuthError = (raw: string): string => {
-  const m = raw.toLowerCase();
-  if (m.includes('invalid login')) return i18n.t('errors.invalidLogin');
-  if (m.includes('email not confirmed')) return i18n.t('errors.emailNotConfirmed');
-  if (m.includes('rate limit')) return i18n.t('errors.rateLimit');
-  if (m.includes('network')) return i18n.t('errors.network');
-  return raw || i18n.t('errors.generic');
-};
+const KNOWN: [RegExp, string][] = [
+  [/invalid login/i, 'errors.invalidLogin'],
+  [/email not confirmed/i, 'errors.emailNotConfirmed'],
+  [/rate limit|too many/i, 'errors.rateLimit'],
+  [/network|failed to fetch/i, 'errors.network'],
+  [/permission denied|row-level security|not authori[sz]ed/i, 'errors.permission'],
+];
 
-export const friendlyRequestError = (raw: string): string => {
-  const m = raw.toLowerCase();
-  if (m.includes('permission denied') || m.includes('rls')) return i18n.t('errors.permission');
-  if (m.includes('network')) return i18n.t('errors.network');
-  if (m.includes('duplicate')) return i18n.t('errors.duplicate');
-  return raw || i18n.t('errors.generic');
+export const friendlyError = (error: unknown): string => {
+  const message = error instanceof Error ? error.message : '';
+  return i18n.t(KNOWN.find(([pattern]) => pattern.test(message))?.[1] ?? 'errors.generic');
 };

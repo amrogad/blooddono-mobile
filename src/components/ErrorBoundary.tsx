@@ -6,15 +6,8 @@ import { lightColors, spacing, radius, fonts, type } from '@/constants/theme';
 type Props = { children: ReactNode };
 type State = { error: Error | null };
 
-// A render error anywhere below this used to take the whole app down with it:
-// React unmounts the tree, and on a release build that is the app closing on
-// somebody, with nothing to read and nowhere to go.
-//
-// Deliberately a plain class with no hooks and no providers. Whatever broke may
-// well have been a provider, so this cannot depend on theme, locale or query
-// context to render. That is also why the copy is English only and the colours
-// come straight from the light palette: a fallback that needs i18n to draw
-// itself is a fallback that can fail the same way twice.
+// Uses no theme, locale or query context, because whatever broke may have been
+// one of them. That is why the text is English only.
 export class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null };
 

@@ -1,4 +1,4 @@
-import { isEmail, friendlyAuthError, friendlyRequestError } from '@/utils/errors';
+import { friendlyError, isEmail } from '@/utils/errors';
 
 describe('isEmail', () => {
   test('accepts a normal address', () => {
@@ -17,36 +17,25 @@ describe('isEmail', () => {
   );
 });
 
-describe('friendlyAuthError', () => {
+describe('friendlyError', () => {
   test.each([
     ['Invalid login credentials', 'Email or password is incorrect.'],
     ['Email not confirmed', 'Please confirm your email first.'],
-    ['Rate limit exceeded', 'Too many attempts, please wait a moment.'],
-    ['Network request failed', 'Network problem, check your connection.'],
+    ['Request rate limit reached', 'Too many attempts, please wait a moment.'],
+    ['TypeError: Network request failed', 'Network problem, check your connection.'],
+    ['permission denied for table profiles', "You don't have permission to do this."],
+    [
+      'new row violates row-level security policy for table "funds"',
+      "You don't have permission to do this.",
+    ],
   ])('maps %p to a friendly message', (raw, friendly) => {
-    expect(friendlyAuthError(raw)).toBe(friendly);
+    expect(friendlyError(new Error(raw))).toBe(friendly);
   });
 
-  test('passes an unknown message through unchanged', () => {
-    expect(friendlyAuthError('Weird backend error')).toBe('Weird backend error');
-  });
-
-  test('falls back when the message is empty', () => {
-    expect(friendlyAuthError('')).toBe('Something went wrong. Please try again.');
-  });
-});
-
-describe('friendlyRequestError', () => {
-  test.each([
-    ['permission denied for table', "You don't have permission to do this."],
-    ['new row violates RLS policy', "You don't have permission to do this."],
-    ['duplicate key value', 'That request already exists.'],
-    ['Network request failed', 'Network problem, check your connection.'],
-  ])('maps %p to a friendly message', (raw, friendly) => {
-    expect(friendlyRequestError(raw)).toBe(friendly);
-  });
-
-  test('passes an unknown message through unchanged', () => {
-    expect(friendlyRequestError('Weird backend error')).toBe('Weird backend error');
+  test('never shows a raw backend message', () => {
+    expect(friendlyError(new Error('PGRST204: column not found'))).toBe(
+      'Something went wrong. Please try again.',
+    );
+    expect(friendlyError(undefined)).toBe('Something went wrong. Please try again.');
   });
 });
