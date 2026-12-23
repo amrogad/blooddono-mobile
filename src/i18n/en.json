@@ -1,16 +1,8 @@
 {
   "common": {
-    "appName": "BloodDono",
-    "cancel": "Cancel",
     "save": "Save",
     "retry": "Try again",
-    "loading": "Loading…",
-    "delete": "Delete",
-    "edit": "Edit",
-    "confirm": "Confirm",
-    "somethingWrong": "Something went wrong.",
-    "restartTitle": "Restart required",
-    "restartBody": "Please close and reopen the app to apply the language change."
+    "delete": "Delete"
   },
   "nav": {
     "request": "Request",
@@ -44,7 +36,8 @@
     "section": {
       "today": "Today",
       "week": "This week",
-      "later": "Later"
+      "later": "Later",
+      "past": "Past the needed date"
     }
   },
   "status": {
@@ -55,8 +48,6 @@
   },
   "card": {
     "openRequestA11y": "Open request for {{name}}, blood group {{group}}",
-    "nearYou": "near you",
-    "cityGov": "{{city}}, {{gov}}",
     "cityNear": "{{city}} · near you",
     "needed": "Needed {{when}}",
     "canDonate": "I can donate",
@@ -66,11 +57,9 @@
     "title": "Open requests",
     "subtitleWaiting": "{{count}} waiting",
     "subtitleNear": " · {{count}} near you",
-    "subtitleEmpty": "Someone nearby needs you",
+    "subtitleEmpty": "Blood requests from across Egypt",
     "myMatches": "My {{group}} matches",
     "criticalCount": "{{count}} critical",
-    "errorTitle": "Couldn't load requests",
-    "errorBody": "Check your connection and try again.",
     "emptyTitle": "No open requests",
     "emptyBody": "New requests will appear here as they're posted.",
     "emptyMatchesTitle": "No matches right now",
@@ -87,10 +76,8 @@
     "demoA11y": "{{label}} demo account",
     "staySignedIn": "You stay signed in on this device",
     "role": { "admin": "Admin", "user": "User" },
-    "roleDesc": {
-      "user": "Browse nearby requests, accept and post your own",
-      "admin": "Verify requests, manage users and funds"
-    }
+    "demoDesc": "Browse nearby requests, accept and post your own",
+    "register": "New here? Create an account on the website"
   },
   "create": {
     "headerTitle": "New request",
@@ -99,15 +86,15 @@
     "continue": "Continue",
     "post": "Post request",
     "step1Title": "Who needs blood?",
-    "step1Sub": "Only their first name is shown publicly.",
+    "step1Sub": "People who aren't signed in see a shortened name, like Mona K.",
     "whoForLabel": "This request is for…",
     "whoFor": { "me": "Me", "family": "Family", "other": "Someone else" },
     "patientName": "Patient's name",
     "fullNamePlaceholder": "Full name",
     "bloodTypeLabel": "Blood type needed",
-    "compatHint": "{{group}} patients can receive from {{donors}} — we'll alert them.",
+    "compatHint": "{{group}} patients can receive from {{donors}}.",
     "step2Title": "Where's the hospital?",
-    "step2Sub": "Donors nearby are alerted first.",
+    "step2Sub": "Donors see requests from their own area first.",
     "governorate": "Governorate",
     "selectGovernorate": "Select governorate",
     "city": "City",
@@ -125,7 +112,7 @@
   },
   "donors": {
     "title": "Find donors",
-    "subtitle": "Pick the patient's blood group — results update live",
+    "subtitle": "Pick the patient's blood group and area",
     "safeFor": "Safe for a {{group}} patient: {{donors}}",
     "governorate": "Governorate",
     "anyCity": "Any city",
@@ -136,7 +123,7 @@
   "assistant": {
     "title": "Eligibility assistant",
     "subtitle": "Answers in seconds",
-    "disclaimer": "Informational only — not medical advice",
+    "disclaimer": "Informational only, not medical advice",
     "inputPlaceholder": "Ask a question or create a request.",
     "sendA11y": "Send message",
     "error": "Something went wrong. Try again.",
@@ -159,7 +146,8 @@
     "edit": "Open in the full form",
     "discard": "Discard this draft",
     "dismissed": "Draft discarded.",
-    "failed": "Could not post that. Try again, or open it in the full form."
+    "failed": "Could not post that. Try again, or open it in the full form.",
+    "moved": "Opened in the full form."
   },
   "myRequests": {
     "updateFailed": "Update failed",
@@ -170,17 +158,16 @@
     "cancelConfirm": "Cancel request",
     "deleteTitle": "Delete request?",
     "deleteBody": "This request will be permanently removed.",
-    "errorBody": "Couldn't load your requests.",
     "emptyTitle": "No requests yet",
     "emptyBody": "Requests you post will show up here with their status.",
     "filterEmpty": "No requests with this status.",
     "filter": { "all": "All", "pending": "Pending", "inprogress": "In progress", "done": "Done", "canceled": "Canceled" },
     "viewA11y": "View request for {{name}}",
-    "cardMeta": "{{city}}, {{gov}} · {{when}}",
     "editDetails": "Edit details",
     "markFulfilled": "Mark fulfilled",
     "cancelRequest": "Cancel request",
-    "deleteA11y": "Delete request"
+    "deleteA11y": "Delete request",
+    "accepted": "{{name}} accepted this request"
   },
   "editRequest": {
     "title": "Edit request",
@@ -189,8 +176,6 @@
     "recipientName": "Recipient name",
     "bloodGroup": "Blood group",
     "selectBloodGroup": "Select blood group",
-    "hospitalPlaceholder": "Hospital name",
-    "addressPlaceholder": "Street, area",
     "save": "Save changes"
   },
   "profileEdit": {
@@ -208,11 +193,9 @@
   "detail": {
     "notFound": "Request not found.",
     "needs": "Needs {{group}} · {{when}}",
-    "acceptedTitle": "Thank you",
-    "acceptedBody": "The family has been notified that you can donate.",
     "acceptFailed": "Could not accept",
     "confirmTitle": "Confirm donation",
-    "confirmBody": "Let {{name}}'s family know you can donate?",
+    "confirmBody": "The requester will be able to contact you as their donor.",
     "notNow": "Not now",
     "expandA11y": "Expand map to full screen",
     "kmFromYou": "{{km}} km from you",
@@ -226,7 +209,12 @@
       "done": "This request has been completed.",
       "canceled": "This request was cancelled.",
       "default": "This request is closed."
-    }
+    },
+    "accepted": "You are the donor for this request. Thank you.",
+    "own": "This is your own request.",
+    "manage": "Manage it",
+    "incompatible": "{{mine}} blood can't be given to {{theirs}} patients.",
+    "approximate": "This hospital isn't on the map, so the pin shows {{place}}."
   },
   "map": {
     "location": "Location",
@@ -239,25 +227,23 @@
     "title": "Community fund",
     "back": "Back",
     "raisedLabel": "RAISED SO FAR",
-    "heroCopy": "Covers transport for donors who can't afford the trip, and SMS alerts where push doesn't reach.",
+    "heroCopy": "A demo fund for donors who can't afford the trip to the hospital.",
     "give100": "Give EGP 100",
     "give100A11y": "Give 100 EGP",
     "other": "Other",
     "otherA11y": "Give another amount",
-    "secure": "Secure payment · every pound is listed below",
     "recentLabel": "RECENT SUPPORT",
-    "person": "person",
-    "people": "people",
     "anonymous": "Anonymous",
-    "errorBody": "Couldn't load records. Pull to retry.",
-    "emptyBody": "No support yet — be the first to give.",
-    "footer": "Money never buys blood — it removes the obstacles around giving it."
+    "emptyBody": "No support yet. Be the first to give.",
+    "footer": "Money never buys blood. It helps donors reach the people who need it.",
+    "demo": "Demo: no card is charged",
+    "count": "Donations: {{count}}"
   },
   "payment": {
     "thankTitle": "Thank you",
-    "thankBody": "Your support was received.",
+    "thankBody": "Your donation was added to the list.",
     "ok": "OK",
-    "failed": "Payment failed",
+    "failed": "Could not record the donation",
     "invalidAmount": "Enter a valid amount",
     "title": "Give to the fund",
     "subtitle": "Your name and amount are listed publicly.",
@@ -268,17 +254,19 @@
     "cvc": "CVC",
     "submitA11y": "Submit donation",
     "giveAmount": "Give EGP {{amount}}",
-    "give": "Give"
+    "give": "Give",
+    "demoNote": "This is a demo. No card is charged; the amount is only added to the fund list."
   },
   "validation": {
-    "email": "Enter a valid email address",
     "recipientName": "Recipient name is required.",
     "governorate": "Please pick a governorate.",
     "city": "Please pick a city.",
     "hospitalName": "Hospital name is required.",
     "fullAddress": "Full address is required.",
     "bloodGroup": "Please pick a blood group.",
-    "message": "Please add a short message."
+    "message": "Please add a short message.",
+    "past": "This time has already passed.",
+    "displayName": "Please enter your name."
   },
   "errors": {
     "invalidLogin": "Email or password is incorrect.",
@@ -286,8 +274,9 @@
     "rateLimit": "Too many attempts, please wait a moment.",
     "network": "Network problem, check your connection.",
     "permission": "You don't have permission to do this.",
-    "duplicate": "That request already exists.",
-    "generic": "Something went wrong. Please try again."
+    "generic": "Something went wrong. Please try again.",
+    "loadTitle": "Couldn't load this",
+    "loadBody": "Check your connection and try again."
   },
   "profile": {
     "unnamed": "Unnamed user",
