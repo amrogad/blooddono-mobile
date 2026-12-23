@@ -61,9 +61,11 @@ export function stripDisclaimer(text: string): string {
   return stripped || text;
 }
 
+const withArticle = (group: string) => `${group.startsWith('B') ? 'a' : 'an'} ${group}`;
+
 export function compatibilityReference(): string {
   return Object.entries(CAN_RECEIVE_FROM)
-    .map(([recipient, donors]) => `a ${recipient} patient can receive from ${donors.join(', ')}`)
+    .map(([recipient, donors]) => `${withArticle(recipient)} patient can receive from ${donors.join(', ')}`)
     .join('; ');
 }
 
@@ -494,8 +496,8 @@ export function summarizeDonors(rows: DonorRow[], where: { bloodGroup: string; g
     totalDonors: rows.length,
     byBloodGroup,
     summary: rows.length
-      ? `${rows.length} donors in ${where.city}, ${where.governorate} can donate to a ${where.bloodGroup} patient: ${breakdown}.`
-      : `No registered donors in ${where.city}, ${where.governorate} can donate to a ${where.bloodGroup} patient.`,
+      ? `${rows.length} ${rows.length === 1 ? 'donor' : 'donors'} in ${where.city}, ${where.governorate} can donate to ${withArticle(where.bloodGroup)} patient: ${breakdown}.`
+      : `No registered donors in ${where.city}, ${where.governorate} can donate to ${withArticle(where.bloodGroup)} patient.`,
   };
 }
 

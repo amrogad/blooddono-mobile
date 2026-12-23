@@ -100,7 +100,8 @@ export default function Assistant() {
         data={messages}
         keyExtractor={(_, i) => String(i)}
         contentContainerStyle={styles.listContent}
-        onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+        // scrollToEnd guesses the height of a new row and stops short of the last buttons.
+        onContentSizeChange={(_width, height) => listRef.current?.scrollToOffset({ offset: height })}
         ListEmptyComponent={
           <View style={styles.chips}>
             {chips.map((chip) => (

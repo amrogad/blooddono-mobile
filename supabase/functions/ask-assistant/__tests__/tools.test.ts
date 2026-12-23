@@ -43,8 +43,8 @@ describe('CAN_RECEIVE_FROM', () => {
 
   it('is rendered into the prompt with every group named', () => {
     const reference = compatibilityReference();
-    expect(reference).toContain('a A+ patient can receive from O-, O+, A-, A+');
-    expect(reference).toContain('a O- patient can receive from O-');
+    expect(reference).toContain('an A+ patient can receive from O-, O+, A-, A+');
+    expect(reference).toContain('an O- patient can receive from O-');
   });
 });
 
@@ -557,13 +557,13 @@ describe('summarizeDonors', () => {
     const { summary, totalDonors } = summarizeDonors(rows, where);
     expect(totalDonors).toBe(5);
     expect(summary).toBe(
-      '5 donors in Nasr City, Cairo can donate to a A+ patient: 2 A-, 2 O-, 1 O+.',
+      '5 donors in Nasr City, Cairo can donate to an A+ patient: 2 A-, 2 O-, 1 O+.',
     );
   });
 
   it('says nobody matches instead of rendering an empty list', () => {
     expect(summarizeDonors([], where).summary).toBe(
-      'No registered donors in Nasr City, Cairo can donate to a A+ patient.',
+      'No registered donors in Nasr City, Cairo can donate to an A+ patient.',
     );
   });
 
