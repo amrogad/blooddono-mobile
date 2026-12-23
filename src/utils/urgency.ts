@@ -1,12 +1,18 @@
 import i18n from '@/i18n';
 
 export type UrgencyLevel = 'pastdue' | 'critical' | 'urgent' | 'planned';
-export type SectionKey = 'today' | 'week' | 'later';
+export type SectionKey = 'today' | 'week' | 'later' | 'past';
 
 export type Urgency = {
   level: UrgencyLevel;
   sectionKey: SectionKey;
 };
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+// Both read the phone's own clock, unlike toISOString, which is UTC.
+export const localDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const localTime = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
 export function requestDateTime(date: string, time: string): Date {
   const [y, m, d] = (date ?? '').split('-').map(Number);
@@ -30,14 +36,15 @@ export function getUrgency(date: string, time: string, now: Date = new Date()): 
   else level = 'planned';
 
   let sectionKey: SectionKey;
-  if (hours < 24 || sameDay) sectionKey = 'today';
+  if (sameDay) sectionKey = 'today';
+  else if (hours < 0) sectionKey = 'past';
   else if (hours <= 24 * 7) sectionKey = 'week';
   else sectionKey = 'later';
 
   return { level, sectionKey };
 }
 
-// Just the day portion — "Today", "Tomorrow", a weekday, or "20 Jul".
+// The day only: "Today", "Tomorrow", a weekday, or "20 Jul".
 export function formatDay(date: string, time: string, now: Date = new Date()): string {
   const target = requestDateTime(date, time);
   const dayDiff = Math.round((startOfDay(target) - startOfDay(now)) / 86_400_000);
@@ -47,12 +54,13 @@ export function formatDay(date: string, time: string, now: Date = new Date()): s
   if (dayDiff === 0) return i18n.t('date.today');
   if (dayDiff === 1) return i18n.t('date.tomorrow');
   if (dayDiff > 1 && dayDiff < 7) return weekdays[target.getDay()];
-  return `${target.getDate()} ${months[target.getMonth()]}`;
+  const day = `${target.getDate()} ${months[target.getMonth()]}`;
+  return target.getFullYear() === now.getFullYear() ? day : `${day} ${target.getFullYear()}`;
 }
 
-// Human "needed by" line — day + time, no raw ISO dates.
 export function formatNeededBy(date: string, time: string, now: Date = new Date()): string {
-  const target = requestDateTime(date, time);
-  const hhmm = `${String(target.getHours()).padStart(2, '0')}:${String(target.getMinutes()).padStart(2, '0')}`;
-  return i18n.t('date.neededBy', { day: formatDay(date, time, now), time: hhmm });
+  return i18n.t('date.neededBy', {
+    day: formatDay(date, time, now),
+    time: localTime(requestDateTime(date, time)),
+  });
 }

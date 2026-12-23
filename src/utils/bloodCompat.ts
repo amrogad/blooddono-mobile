@@ -1,8 +1,7 @@
 export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
-export type BloodGroup = (typeof BLOOD_GROUPS)[number];
 
-// Which donor groups can safely give to a given recipient (patient).
-// Mirrors the backend `compatible_donor_types` RPC.
+// Patient's group to the donor groups that are safe for them. The same table as
+// compatible_donor_types in the database.
 const CAN_RECEIVE_FROM: Record<string, string[]> = {
   'O-': ['O-'],
   'O+': ['O-', 'O+'],

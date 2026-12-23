@@ -27,6 +27,18 @@ describe('getUrgency', () => {
   it('groups planned requests under later', () => {
     expect(getUrgency('2026-07-20', '12:00', NOW).sectionKey).toBe('later');
   });
+
+  it('puts tomorrow under this week even when it is less than 24h away', () => {
+    expect(getUrgency('2026-07-10', '08:00', NOW).sectionKey).toBe('week');
+  });
+
+  it('keeps a request from earlier today under today', () => {
+    expect(getUrgency('2026-07-09', '08:00', NOW)).toEqual({ level: 'pastdue', sectionKey: 'today' });
+  });
+
+  it('moves a request from an earlier day out of today', () => {
+    expect(getUrgency('2026-07-08', '12:00', NOW)).toEqual({ level: 'pastdue', sectionKey: 'past' });
+  });
 });
 
 describe('formatNeededBy', () => {
@@ -45,5 +57,9 @@ describe('formatNeededBy', () => {
 
   it('uses day and month further out', () => {
     expect(formatNeededBy('2026-07-20', '09:00', NOW)).toBe('20 Jul, 09:00');
+  });
+
+  it('adds the year when it is not this one', () => {
+    expect(formatNeededBy('2025-07-20', '09:00', NOW)).toBe('20 Jul 2025, 09:00');
   });
 });
