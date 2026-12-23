@@ -256,6 +256,6 @@ const makeStyles = (colors: ThemeColors) =>
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sendButtonDisabled: { backgroundColor: colors.border, opacity: 0.5 },
+  sendButtonDisabled: { opacity: 0.4 },
   sendButtonPressed: { opacity: 0.8 },
 });

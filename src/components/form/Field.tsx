@@ -48,7 +48,7 @@ export const makeFieldStyles = (colors: ThemeColors) =>
       borderColor: colors.borderStrong,
       borderRadius: 13,
       paddingHorizontal: 15,
-      height: 48,
+      minHeight: 48,
       justifyContent: 'center',
       fontFamily: fonts.regular,
       fontSize: 15,

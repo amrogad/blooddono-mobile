@@ -25,6 +25,7 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         tabBarHideOnKeyboard: true,
+        tabBarAllowFontScaling: false,
         sceneStyle: { paddingTop: insets.top, backgroundColor: colors.background },
         tabBarActiveTintColor: colors.primaryText,
         tabBarInactiveTintColor: colors.textMuted,

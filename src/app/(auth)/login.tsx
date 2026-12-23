@@ -137,7 +137,7 @@ const makeStyles = (colors: ThemeColors) =>
   title: { fontFamily: fonts.displayBold, fontSize: 30, color: colors.ink, letterSpacing: -0.6, marginTop: spacing.xl },
   label: { fontFamily: fonts.semibold, fontSize: 13, color: colors.ink, marginTop: spacing.lg, marginBottom: 6 },
   input: {
-    height: 48,
+    minHeight: 48,
     borderWidth: 1,
     borderColor: colors.borderStrong,
     borderRadius: 12,

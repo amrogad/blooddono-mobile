@@ -23,7 +23,12 @@ export function BloodRoundel({
         { width: size, height: size, borderRadius: Math.round(size * 0.28), backgroundColor: bg },
       ]}
     >
-      <Text style={[styles.text, { color: fg, fontSize: Math.round(size * 0.36) }]}>{group}</Text>
+      <Text
+        allowFontScaling={false}
+        style={[styles.text, { color: fg, fontSize: Math.round(size * 0.36) }]}
+      >
+        {group}
+      </Text>
     </View>
   );
 }

@@ -53,7 +53,9 @@ export default function FindDonors() {
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
             >
-              <Text style={[styles.rTileText, on && styles.rTileTextOn]}>{g}</Text>
+              <Text style={[styles.rTileText, on && styles.rTileTextOn]} maxFontSizeMultiplier={1.4}>
+                {g}
+              </Text>
             </Pressable>
           );
         })}
