@@ -1,69 +1,49 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  useCallback,
-  type ReactNode,
-} from 'react';
-import { I18nManager, Alert } from 'react-native';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { I18nManager } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { reloadAppAsync } from 'expo';
 
 import i18n, { type Locale } from '@/i18n';
 
 type LocaleContextValue = {
   locale: Locale;
-  isRTL: boolean;
-  setLocale: (l: Locale) => void;
+  setLocale: (l: Locale) => Promise<void>;
 };
 
 const LocaleContext = createContext<LocaleContextValue | undefined>(undefined);
 const STORAGE_KEY = 'app-locale';
 
+// The layout direction only changes when the app starts, so a new direction
+// means a reload. Resolves to true when one is on its way.
+async function applyDirection(locale: Locale) {
+  const rtl = locale === 'ar';
+  if (I18nManager.isRTL === rtl) return false;
+  I18nManager.allowRTL(rtl);
+  I18nManager.forceRTL(rtl);
+  await reloadAppAsync();
+  return true;
+}
+
 export function LocaleProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(i18n.language === 'ar' ? 'ar' : 'en');
-  const [ready, setReady] = useState(false);
+  const [locale, setLocaleState] = useState<Locale | null>(null);
 
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY).then(async (stored) => {
-      const next: Locale = stored === 'ar' ? 'ar' : 'en';
-      if (next !== i18n.language) await i18n.changeLanguage(next);
-      const shouldRTL = next === 'ar';
-      if (I18nManager.isRTL !== shouldRTL) {
-        I18nManager.allowRTL(shouldRTL);
-        I18nManager.forceRTL(shouldRTL);
-      }
-      setLocaleState(next);
-      setReady(true);
-    });
+    (async () => {
+      const saved: Locale = (await AsyncStorage.getItem(STORAGE_KEY)) === 'ar' ? 'ar' : 'en';
+      if (await applyDirection(saved)) return;
+      await i18n.changeLanguage(saved);
+      setLocaleState(saved);
+    })();
   }, []);
 
-  const setLocale = useCallback((next: Locale) => {
-    AsyncStorage.setItem(STORAGE_KEY, next).catch(() => {});
-    i18n.changeLanguage(next);
-    setLocaleState(next);
-    const shouldRTL = next === 'ar';
-    if (I18nManager.isRTL !== shouldRTL) {
-      I18nManager.allowRTL(shouldRTL);
-      I18nManager.forceRTL(shouldRTL);
-      // AR→EN (shouldRTL=false): forceRTL takes effect live on Android — no restart needed.
-      // EN→AR (shouldRTL=true): native views don't re-render mid-session — restart required.
-      if (shouldRTL) {
-        Alert.alert(
-          i18n.t('common.restartTitle', { lng: next }),
-          i18n.t('common.restartBody', { lng: next }),
-        );
-      }
-    }
-  }, []);
+  const setLocale = async (next: Locale) => {
+    await AsyncStorage.setItem(STORAGE_KEY, next);
+    await applyDirection(next);
+  };
 
-  if (!ready) return null;
+  if (!locale) return null;
 
-  return (
-    <LocaleContext.Provider value={{ locale, isRTL: I18nManager.isRTL, setLocale }}>
-      {children}
-    </LocaleContext.Provider>
-  );
+  return <LocaleContext.Provider value={{ locale, setLocale }}>{children}</LocaleContext.Provider>;
 }
 
 export function useLocale() {

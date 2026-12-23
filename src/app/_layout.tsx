@@ -1,5 +1,7 @@
 import { DefaultTheme, ThemeProvider as NavThemeProvider, Stack } from 'expo-router';
 import { View, ActivityIndicator } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   useFonts,
@@ -26,7 +28,7 @@ import { ThemeProvider, useTheme } from '@/providers/ThemeProvider';
 import { LocaleProvider } from '@/providers/LocaleProvider';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
-import { fonts } from '@/constants/theme';
+import { fonts, lightColors } from '@/constants/theme';
 
 const queryClient = new QueryClient();
 
@@ -34,6 +36,7 @@ function RootNavigator() {
   const { t } = useTranslation();
   const { colors, scheme } = useTheme();
   const { session, loading } = useAuth();
+  const insets = useSafeAreaInsets();
   usePushNotifications(session?.user.id);
 
   const navTheme = {
@@ -41,42 +44,43 @@ function RootNavigator() {
     dark: scheme === 'dark',
     colors: {
       ...DefaultTheme.colors,
-      primary: colors.accent,
+      primary: colors.primary,
       background: colors.background,
       card: colors.background,
-      text: colors.text,
+      text: colors.ink,
       border: colors.border,
-      notification: colors.accent,
+      notification: colors.primary,
     },
   };
 
   if (loading) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
-        <ActivityIndicator color={colors.accent} />
+        <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
 
   return (
     <NavThemeProvider value={navTheme}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
           headerShown: false,
           headerStyle: { backgroundColor: colors.background },
-          headerTitleStyle: { fontFamily: fonts.semibold, color: colors.text },
-          headerTintColor: colors.text,
-          contentStyle: { backgroundColor: colors.background },
+          headerTitleStyle: { fontFamily: fonts.semibold, color: colors.ink },
+          headerTintColor: colors.ink,
+          contentStyle: { backgroundColor: colors.background, paddingBottom: insets.bottom },
         }}
       >
         <Stack.Protected guard={!!session}>
-          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="(tabs)" options={{ contentStyle: { backgroundColor: colors.background } }} />
           <Stack.Screen name="request/[id]" options={{ headerShown: true, title: t('nav.request') }} />
           <Stack.Screen name="map" options={{ headerShown: true, title: t('nav.map') }} />
           <Stack.Screen name="my-requests" options={{ headerShown: true, title: t('nav.myRequests') }} />
           <Stack.Screen name="edit-request/[id]" options={{ headerShown: true, title: t('nav.editRequest') }} />
           <Stack.Screen name="profile-edit" options={{ headerShown: true, title: t('nav.editProfile') }} />
-          <Stack.Screen name="funds" options={{ headerShown: false }} />
+          <Stack.Screen name="funds/index" />
           <Stack.Screen name="funds/payment" options={{ headerShown: true, title: t('nav.donate') }} />
         </Stack.Protected>
         <Stack.Protected guard={!session}>
@@ -104,15 +108,13 @@ export default function RootLayout() {
 
   if (!fontsReady) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FAF7F3' }}>
-        <ActivityIndicator color="#C21E3F" />
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: lightColors.background }}>
+        <ActivityIndicator color={lightColors.primary} />
       </View>
     );
   }
 
-  // Outside every provider on purpose. If the thing that threw was a provider,
-  // a boundary nested inside it gets unmounted along with everything else and
-  // never renders.
+  // Outside every provider, so it still renders when a provider is what threw.
   return (
     <ErrorBoundary>
       <ThemeProvider>
