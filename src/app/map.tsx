@@ -12,7 +12,12 @@ import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/providers/ThemeProvider';
 
 export default function FullscreenMap() {
-  const { lat, lng, label } = useLocalSearchParams<{ lat: string; lng: string; label: string }>();
+  const { lat, lng, label, destination } = useLocalSearchParams<{
+    lat: string;
+    lng: string;
+    label: string;
+    destination: string;
+  }>();
   const { coords: me } = useLocation();
   const { colors, styles } = useThemedStyles(makeStyles);
   const { t } = useTranslation();
@@ -21,31 +26,31 @@ export default function FullscreenMap() {
   const distance = me ? distanceKm(me.latitude, me.longitude, hospital.latitude, hospital.longitude) : null;
 
   const openInGoogleMaps = () => {
-    const dest = `${hospital.latitude},${hospital.longitude}`;
-    const origin = me ? `${me.latitude},${me.longitude}` : '';
-    Linking.openURL(`https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}`);
+    Linking.openURL(
+      `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`,
+    );
   };
 
   return (
     <View style={styles.container}>
-      <Stack.Screen options={{ title: label ?? t('nav.map'), headerShown: true }} />
+      <Stack.Screen options={{ title: label }} />
 
       <WebView
         key={me ? 'route' : 'hospital'}
         style={styles.map}
         originWhitelist={['*']}
-        source={{ html: mapHtml(hospital, me, label ?? t('map.location')) }}
+        source={{ html: mapHtml(hospital, me, label) }}
       />
 
       <View style={styles.sheet}>
         <View style={styles.handle} />
         <View style={styles.sheetRow}>
           <View style={styles.pin}>
-            <Feather name="map-pin" size={16} color={colors.primary} />
+            <Feather name="map-pin" size={16} color={colors.primaryText} />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.sheetTitle} numberOfLines={1}>
-              {label ?? t('map.location')}
+              {label}
             </Text>
             <Text style={styles.sheetMeta}>
               {distance != null ? t('map.kmAway', { km: distance.toFixed(1) }) : t('map.tapDirections')}
@@ -75,7 +80,7 @@ const makeStyles = (colors: ThemeColors) =>
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
     paddingHorizontal: spacing.lg,

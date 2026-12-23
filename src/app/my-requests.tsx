@@ -1,20 +1,22 @@
 import { useState } from 'react';
-import { View, Text, FlatList, ScrollView, ActivityIndicator, StyleSheet, Pressable, Alert } from 'react-native';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Stack, useRouter } from 'expo-router';
+import { View, Text, FlatList, ScrollView, ActivityIndicator, StyleSheet, Pressable, Alert, Linking } from 'react-native';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 
 import {
-  getMyRequests,
   updateDonationRequest,
   deleteDonationRequest,
   MyRequest,
   DonationStatus,
 } from '@/services/donationService';
-import { useAuth } from '@/providers/AuthProvider';
+import { useMyRequests } from '@/hooks/useRequests';
 import { BloodRoundel } from '@/components/BloodRoundel';
+import { ErrorNotice } from '@/components/ErrorNotice';
 import { StatusPill } from '@/components/Pills';
+import { friendlyError } from '@/utils/errors';
+import { placeName } from '@/utils/places';
 import { formatNeededBy } from '@/utils/urgency';
 import { spacing, radius, fonts, type } from '@/constants/theme';
 import type { ThemeColors } from '@/constants/theme';
@@ -23,32 +25,27 @@ import { useThemedStyles } from '@/providers/ThemeProvider';
 const FILTERS: ('all' | DonationStatus)[] = ['all', 'pending', 'inprogress', 'done', 'canceled'];
 
 export default function MyRequests() {
-  const { session } = useAuth();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { colors, styles } = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const [filter, setFilter] = useState<'all' | DonationStatus>('all');
 
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['myRequests', session?.user.id],
-    queryFn: () => getMyRequests(session!.user.id),
-    enabled: !!session,
-  });
+  const { data, isError, refetch } = useMyRequests();
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['myRequests', session?.user.id] });
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['requests'] });
 
   const setStatus = useMutation({
     mutationFn: ({ id, status }: { id: string; status: DonationStatus }) =>
       updateDonationRequest(id, { donation_status: status }),
     onSuccess: invalidate,
-    onError: (e: Error) => Alert.alert(t('myRequests.updateFailed'), e.message),
+    onError: (e) => Alert.alert(t('myRequests.updateFailed'), friendlyError(e)),
   });
 
   const remove = useMutation({
     mutationFn: (id: string) => deleteDonationRequest(id),
     onSuccess: invalidate,
-    onError: (e: Error) => Alert.alert(t('myRequests.deleteFailed'), e.message),
+    onError: (e) => Alert.alert(t('myRequests.deleteFailed'), friendlyError(e)),
   });
 
   const confirmCancel = (item: MyRequest) =>
@@ -63,28 +60,17 @@ export default function MyRequests() {
       { text: t('common.delete'), style: 'destructive', onPress: () => remove.mutate(item.id) },
     ]);
 
-  if (isLoading) {
+  if (!data) {
     return (
       <View style={styles.center}>
-        <Stack.Screen options={{ title: t('nav.myRequests') }} />
-        <ActivityIndicator color={colors.accent} />
+        {isError ? <ErrorNotice onRetry={refetch} /> : <ActivityIndicator color={colors.primary} />}
       </View>
     );
   }
 
-  if (error) {
+  if (data.length === 0) {
     return (
       <View style={styles.center}>
-        <Stack.Screen options={{ title: t('nav.myRequests') }} />
-        <Text style={type.body}>{t('myRequests.errorBody')}</Text>
-      </View>
-    );
-  }
-
-  if (!data || data.length === 0) {
-    return (
-      <View style={styles.center}>
-        <Stack.Screen options={{ title: t('nav.myRequests') }} />
         <Text style={styles.emptyTitle}>{t('myRequests.emptyTitle')}</Text>
         <Text style={styles.emptyBody}>{t('myRequests.emptyBody')}</Text>
       </View>
@@ -96,8 +82,6 @@ export default function MyRequests() {
 
   return (
     <View style={styles.screen}>
-      <Stack.Screen options={{ title: t('nav.myRequests') }} />
-
       <View style={styles.filterBar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
           {FILTERS.map((f) => {
@@ -107,6 +91,9 @@ export default function MyRequests() {
                 key={f}
                 onPress={() => setFilter(f)}
                 style={[styles.chip, active && styles.chipActive]}
+                hitSlop={{ top: 8, bottom: 8 }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
               >
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>{t(`myRequests.filter.${f}`)}</Text>
               </Pressable>
@@ -166,16 +153,28 @@ function MyRequestCard({
               {item.recipient_name}
             </Text>
             <Text style={styles.meta} numberOfLines={1}>
-              {t('myRequests.cardMeta', {
-                city: item.recipient_city,
-                gov: item.recipient_governorate,
-                when: formatNeededBy(item.donation_date, item.donation_time),
-              })}
+              {placeName(item.recipient_city, item.recipient_governorate)}
             </Text>
+            <Text style={styles.meta}>{formatNeededBy(item.donation_date, item.donation_time)}</Text>
           </View>
           <StatusPill status={item.donation_status} />
         </View>
       </Pressable>
+
+      {item.donation_status === 'inprogress' && item.donor_name ? (
+        <View style={styles.donor}>
+          <Text style={styles.donorName}>{t('myRequests.accepted', { name: item.donor_name })}</Text>
+          {item.donor_email ? (
+            <Text
+              style={styles.donorEmail}
+              onPress={() => Linking.openURL(`mailto:${item.donor_email}`)}
+              accessibilityRole="link"
+            >
+              {item.donor_email}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
 
       {active ? (
         <>
@@ -235,7 +234,7 @@ const makeStyles = (colors: ThemeColors) =>
     gap: spacing.sm,
     backgroundColor: colors.background,
   },
-  emptyTitle: { ...type.h3, color: colors.text },
+  emptyTitle: { ...type.h3, color: colors.ink },
   emptyBody: { ...type.body, color: colors.textMuted, textAlign: 'center' },
   filterBar: { borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.background },
   filterRow: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.sm },
@@ -245,7 +244,7 @@ const makeStyles = (colors: ThemeColors) =>
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.borderStrong,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
   },
   chipActive: { backgroundColor: colors.ink, borderColor: colors.ink },
   chipText: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.textBody },
@@ -253,7 +252,7 @@ const makeStyles = (colors: ThemeColors) =>
   filterEmpty: { ...type.body, color: colors.textMuted, textAlign: 'center', marginTop: spacing.xl },
   list: { padding: spacing.lg, gap: spacing.md },
   card: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.card,
@@ -262,6 +261,9 @@ const makeStyles = (colors: ThemeColors) =>
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 11 },
   name: { ...type.title, color: colors.ink },
   meta: { ...type.small, color: colors.textMuted, marginTop: 1 },
+  donor: { marginTop: spacing.md, padding: spacing.md, borderRadius: radius.control, backgroundColor: colors.surface },
+  donorName: { ...type.small, fontFamily: fonts.semibold, color: colors.ink },
+  donorEmail: { ...type.small, color: colors.primaryText, paddingVertical: spacing.xs },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
   outlineBtn: {
     flex: 1,

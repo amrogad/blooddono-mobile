@@ -1,5 +1,6 @@
+import type { ReactNode } from 'react';
 import { View, Text, Pressable, ScrollView, ActivityIndicator, StyleSheet, Alert, I18nManager } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { WebView } from 'react-native-webview';
 import { Feather } from '@expo/vector-icons';
@@ -8,73 +9,70 @@ import { useTranslation } from 'react-i18next';
 import { acceptRequest, getRequestDetails } from '@/services/donationService';
 import { geocodeHospital } from '@/services/geocodeService';
 import { useLocation } from '@/hooks/useLocation';
+import { useProfile } from '@/hooks/useProfile';
+import { useMyRequests, useRequestDetails } from '@/hooks/useRequests';
+import { useAuth } from '@/providers/AuthProvider';
+import { canDonate } from '@/utils/bloodCompat';
 import { distanceKm } from '@/utils/distance';
+import { friendlyError } from '@/utils/errors';
 import { mapHtml } from '@/utils/mapHtml';
+import { localizeCity, placeName } from '@/utils/places';
 import { getUrgency, formatNeededBy } from '@/utils/urgency';
 import { spacing, radius, fonts, type } from '@/constants/theme';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/providers/ThemeProvider';
 import { BloodRoundel } from '@/components/BloodRoundel';
+import { ErrorNotice } from '@/components/ErrorNotice';
 import { UrgencyPill, StatusPill } from '@/components/Pills';
 
 export default function RequestDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { session } = useAuth();
+  const { data: profile } = useProfile(session?.user.id);
+  const { data: mine } = useMyRequests();
   const { coords: me } = useLocation();
   const { colors, styles } = useThemedStyles(makeStyles);
   const { t } = useTranslation();
 
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['request', id],
-    queryFn: () => getRequestDetails(id!),
-    enabled: !!id,
-  });
+  const { data, isPending, isError, refetch } = useRequestDetails(id);
 
-  const hospitalKey = data
-    ? [data.hospital_name, data.full_address, data.recipient_city, data.recipient_governorate].join('|')
-    : '';
   const {
     data: hospital,
     isFetching: geocoding,
     error: geoError,
   } = useQuery({
-    queryKey: ['geocode', hospitalKey],
-    queryFn: () =>
-      geocodeHospital({
-        hospitalName: data!.hospital_name,
-        fullAddress: data!.full_address,
-        city: data!.recipient_city,
-        governorate: data!.recipient_governorate,
-      }),
+    queryKey: ['geocode', data?.hospital_name, data?.recipient_city, data?.recipient_governorate],
+    queryFn: () => geocodeHospital(data!),
     enabled: !!data,
     staleTime: 1000 * 60 * 60 * 24,
     retry: 1,
   });
 
   const accept = useMutation({
-    mutationFn: () => acceptRequest(id!),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['pendingRequests'] });
-      await queryClient.invalidateQueries({ queryKey: ['request', id] });
-      Alert.alert(t('detail.acceptedTitle'), t('detail.acceptedBody'));
-      router.replace('/');
+    mutationFn: async () => {
+      // The screen may have been open for a while, and accepting a request that
+      // is already taken would look like it worked.
+      const latest = await getRequestDetails(id);
+      if (latest?.donation_status !== 'pending') return false;
+      await acceptRequest(id);
+      return true;
     },
-    onError: (e: Error) => Alert.alert(t('detail.acceptFailed'), e.message),
+    onError: (error) => Alert.alert(t('detail.acceptFailed'), friendlyError(error)),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['requests'] }),
   });
 
-  if (isLoading) {
+  if (!data) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator color={colors.accent} />
-      </View>
-    );
-  }
-
-  if (error || !data) {
-    return (
-      <View style={styles.center}>
-        <Text style={type.body}>{t('detail.notFound')}</Text>
+        {isPending ? (
+          <ActivityIndicator color={colors.primary} />
+        ) : isError ? (
+          <ErrorNotice onRetry={refetch} />
+        ) : (
+          <Text style={styles.rowValue}>{t('detail.notFound')}</Text>
+        )}
       </View>
     );
   }
@@ -84,12 +82,46 @@ export default function RequestDetail() {
   const critical = urgency.level === 'critical' || urgency.level === 'pastdue';
   const distance =
     hospital && me ? distanceKm(me.latitude, me.longitude, hospital.latitude, hospital.longitude) : null;
+  const myGroup = profile?.blood_group;
 
   const confirmAccept = () =>
-    Alert.alert(t('detail.confirmTitle'), t('detail.confirmBody', { name: data.recipient_name }), [
+    Alert.alert(t('detail.confirmTitle'), t('detail.confirmBody'), [
       { text: t('detail.notNow'), style: 'cancel' },
       { text: t('card.canDonate'), onPress: () => accept.mutate() },
     ]);
+
+  const openMap = () => {
+    if (!hospital) return;
+    const address = [data.hospital_name, data.full_address, data.recipient_city, data.recipient_governorate];
+    router.push({
+      pathname: '/map',
+      params: {
+        lat: hospital.latitude,
+        lng: hospital.longitude,
+        label: hospital.exact ? data.hospital_name : localizeCity(data.recipient_city),
+        destination: hospital.exact ? `${hospital.latitude},${hospital.longitude}` : address.join(', '),
+      },
+    });
+  };
+
+  // Shown in place of the "I can donate" button.
+  const note = () => {
+    if (accept.data) return t('detail.accepted');
+    if (mine?.some((request) => request.id === id))
+      return (
+        <>
+          {t('detail.own')}{' '}
+          <Link href="/my-requests" style={styles.noteLink}>
+            {t('detail.manage')}
+          </Link>
+        </>
+      );
+    if (!isOpen) return t([`detail.closed.${data.donation_status}`, 'detail.closed.default']);
+    if (myGroup && !canDonate(myGroup, data.blood_group))
+      return t('detail.incompatible', { mine: myGroup, theirs: data.blood_group });
+    return null;
+  };
+  const closedNote = note();
 
   return (
     <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.container}>
@@ -111,16 +143,7 @@ export default function RequestDetail() {
       <View style={styles.mapWrap}>
         {hospital ? (
           <Pressable
-            onPress={() =>
-              router.push({
-                pathname: '/map',
-                params: {
-                  lat: String(hospital.latitude),
-                  lng: String(hospital.longitude),
-                  label: data.hospital_name,
-                },
-              })
-            }
+            onPress={openMap}
             accessibilityRole="button"
             accessibilityLabel={t('detail.expandA11y')}
           >
@@ -135,7 +158,7 @@ export default function RequestDetail() {
             </View>
             {distance != null ? (
               <View style={styles.distanceChip}>
-                <Feather name="map-pin" size={11} color={colors.primary} />
+                <Feather name="map-pin" size={11} color={colors.primaryText} />
                 <Text style={styles.distanceChipText}>{t('detail.kmFromYou', { km: distance.toFixed(1) })}</Text>
               </View>
             ) : null}
@@ -143,19 +166,24 @@ export default function RequestDetail() {
               <Text style={styles.expandHintText}>{t('detail.tapExpand')}</Text>
             </View>
           </Pressable>
-        ) : geocoding ? (
-          <View style={[styles.map, styles.mapPlaceholder]}>
-            <ActivityIndicator color={colors.accent} />
-            <Text style={styles.mapPlaceholderText}>{t('detail.locating')}</Text>
-          </View>
         ) : (
           <View style={[styles.map, styles.mapPlaceholder]}>
+            {geocoding ? <ActivityIndicator color={colors.primary} /> : null}
             <Text style={styles.mapPlaceholderText}>
-              {geoError ? t('detail.mapError') : t('detail.mapNotFound')}
+              {geocoding
+                ? t('detail.locating')
+                : geoError
+                  ? t('detail.mapError')
+                  : t('detail.mapNotFound')}
             </Text>
           </View>
         )}
       </View>
+      {hospital && !hospital.exact ? (
+        <Text style={styles.rowMeta}>
+          {t('detail.approximate', { place: localizeCity(data.recipient_city) })}
+        </Text>
+      ) : null}
 
       <View style={styles.card}>
         <Row icon="home">
@@ -163,10 +191,10 @@ export default function RequestDetail() {
           <Text style={styles.rowMeta}>{data.full_address}</Text>
         </Row>
         <Row icon="clock" divider>
-          <Text style={[styles.rowValue, critical && { color: colors.primary }]}>
+          <Text style={[styles.rowValue, critical && { color: colors.primaryText }]}>
             {formatNeededBy(data.donation_date, data.donation_time)}
           </Text>
-          <Text style={styles.rowMeta}>{data.recipient_city}, {data.recipient_governorate}</Text>
+          <Text style={styles.rowMeta}>{placeName(data.recipient_city, data.recipient_governorate)}</Text>
         </Row>
         {data.request_message ? (
           <Row icon="message-circle" divider>
@@ -175,30 +203,32 @@ export default function RequestDetail() {
         ) : null}
       </View>
 
-      {isOpen ? (
+      {closedNote ? (
+        <View style={styles.closedNote}>
+          <Text style={styles.closedNoteText}>{closedNote}</Text>
+        </View>
+      ) : null}
+      {!closedNote || accept.data ? (
         <View style={styles.ctaRow}>
-          <Pressable
-            style={({ pressed }) => [styles.donate, pressed && { opacity: 0.9 }, accept.isPending && { opacity: 0.6 }]}
-            onPress={confirmAccept}
-            disabled={accept.isPending}
-            accessibilityRole="button"
-            accessibilityLabel={t('card.canDonate')}
-          >
-            {accept.isPending ? (
-              <ActivityIndicator color={colors.onPrimary} />
-            ) : (
-              <Text style={styles.donateText}>{t('card.canDonate')}</Text>
-            )}
-          </Pressable>
+          {closedNote ? null : (
+            <Pressable
+              style={({ pressed }) => [styles.donate, pressed && { opacity: 0.9 }, accept.isPending && { opacity: 0.6 }]}
+              onPress={confirmAccept}
+              disabled={accept.isPending}
+              accessibilityRole="button"
+              accessibilityLabel={t('card.canDonate')}
+            >
+              {accept.isPending ? (
+                <ActivityIndicator color={colors.onPrimary} />
+              ) : (
+                <Text style={styles.donateText}>{t('card.canDonate')}</Text>
+              )}
+            </Pressable>
+          )}
           {hospital ? (
             <Pressable
               style={({ pressed }) => [styles.secondary, pressed && { opacity: 0.9 }]}
-              onPress={() =>
-                router.push({
-                  pathname: '/map',
-                  params: { lat: String(hospital.latitude), lng: String(hospital.longitude), label: data.hospital_name },
-                })
-              }
+              onPress={openMap}
               accessibilityRole="button"
               accessibilityLabel={t('detail.directions')}
             >
@@ -207,13 +237,7 @@ export default function RequestDetail() {
             </Pressable>
           ) : null}
         </View>
-      ) : (
-        <View style={styles.closedNote}>
-          <Text style={styles.closedNoteText}>
-            {t([`detail.closed.${data.donation_status}`, 'detail.closed.default'])}
-          </Text>
-        </View>
-      )}
+      ) : null}
     </ScrollView>
   );
 }
@@ -224,7 +248,7 @@ function Row({
   divider,
 }: {
   icon: keyof typeof Feather.glyphMap;
-  children: React.ReactNode;
+  children: ReactNode;
   divider?: boolean;
 }) {
   const { colors, styles } = useThemedStyles(makeStyles);
@@ -254,7 +278,7 @@ const makeStyles = (colors: ThemeColors) =>
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     paddingHorizontal: spacing.md,
     paddingVertical: 6,
     borderRadius: radius.pill,
@@ -278,7 +302,7 @@ const makeStyles = (colors: ThemeColors) =>
   mapPlaceholder: { backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: 8 },
   mapPlaceholderText: { ...type.body, color: colors.textMuted },
   card: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.card,
@@ -304,7 +328,7 @@ const makeStyles = (colors: ThemeColors) =>
     flex: 1,
     height: 52,
     borderRadius: radius.card,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.borderStrong,
     flexDirection: 'row',
@@ -320,5 +344,6 @@ const makeStyles = (colors: ThemeColors) =>
     backgroundColor: colors.surface,
     alignItems: 'center',
   },
-  closedNoteText: { ...type.body, color: colors.textBody },
+  closedNoteText: { ...type.body, color: colors.textBody, textAlign: 'center' },
+  noteLink: { fontFamily: fonts.semibold, color: colors.primaryText },
 });
