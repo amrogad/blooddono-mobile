@@ -1,33 +1,24 @@
 import { I18nManager } from 'react-native';
 
 export const lightColors = {
-  // Crimson — the one accent. Blood, primary action, critical urgency.
+  // primary is for fills; primaryText is the same crimson, readable as text.
   primary: '#C21E3F',
-  primaryDeep: '#8F1230',
-  primaryLight: '#E7476A',
-  accent: '#C21E3F',
-  accentHover: '#8F1230',
+  primaryText: '#C21E3F',
   crimsonTint: '#FBEDF0',
 
-  // Warm neutrals.
   ink: '#211D1E',
-  black: '#211D1E',
-  white: '#ffffff',
   card: '#ffffff',
-  text: '#211D1E',
   textBody: '#57504E',
-  textMuted: '#8A8184',
+  textMuted: '#6F6669',
   background: '#FAF7F3',
   surface: '#F5F1EC',
   border: 'rgba(33,20,22,0.09)',
   borderStrong: 'rgba(33,20,22,0.14)',
 
-  // Text that sits on top of a filled surface.
   onPrimary: '#ffffff',
   onInk: '#FFF8F4',
 
-  // Semantic — status/urgency only.
-  success: '#1E7F5C',
+  success: '#1B7253',
   successTint: '#E8F4EE',
   warning: '#8F5A08',
   warningTint: '#FBF1DD',
@@ -39,20 +30,12 @@ export const lightColors = {
 export type ThemeColors = typeof lightColors;
 
 export const darkColors: ThemeColors = {
-  // Crimson lifted slightly for contrast on dark surfaces.
-  primary: '#E0344F',
-  primaryDeep: '#B81F3B',
-  primaryLight: '#F26B83',
-  accent: '#E0344F',
-  accentHover: '#F26B83',
+  primary: '#DB304B',
+  primaryText: '#F26B83',
   crimsonTint: '#3A2028',
 
-  // Warm dark neutrals — not cold gray.
   ink: '#F4EEE9',
-  black: '#F4EEE9',
-  white: '#211B1D',
   card: '#211B1D',
-  text: '#F4EEE9',
   textBody: '#C4BAB6',
   textMuted: '#9A8E8A',
   background: '#161113',
@@ -69,12 +52,8 @@ export const darkColors: ThemeColors = {
   warningTint: '#372C14',
   info: '#7AA0F5',
   infoTint: '#1E2C4C',
-  error: '#E0344F',
+  error: '#F26B83',
 };
-
-// Default palette. Screens read the live palette from useTheme(); this static
-// export is the light fallback used by theme presets below.
-export const colors = lightColors;
 
 export const spacing = {
   xs: 4,
@@ -95,9 +74,8 @@ export const radius = {
   pill: 999,
 };
 
-// Arabic (RTL) ships Cairo for everything; Latin locales keep the Instrument +
-// Bricolage pairing. isRTL is set natively before JS boots and persists across
-// restarts, so this resolves once, correctly, for the whole session.
+// isRTL is set before the JS starts and a language change reloads the app, so
+// this is read once per session.
 export const fonts = I18nManager.isRTL
   ? {
       regular: 'Cairo_400Regular',

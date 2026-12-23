@@ -9,10 +9,8 @@ type Props = {
 
 const EMPHASIS = /(\*\*[^*]+\*\*|\*[^*\n]+\*)/g;
 
-// The model answers in markdown. A plain Text already keeps its line breaks,
-// but it printed the ** around donor counts and a "-" or "*" in front of every
-// list item, so those are rendered here and everything else stays as text.
-// Bullets go first: "* item with *this*" would otherwise read as one italic run.
+// The assistant answers in simple markdown: bold, italic and lists. Bullets are
+// replaced first, or "* item with *this*" would read as one italic run.
 export function ReplyText({ text, style }: Props) {
   const clean = text
     .replace(/[ \t]+$/gm, '')

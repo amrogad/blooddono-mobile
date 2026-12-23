@@ -4,10 +4,9 @@ import {
   useEffect,
   useMemo,
   useState,
-  useCallback,
   type ReactNode,
 } from 'react';
-import { useColorScheme } from 'react-native';
+import { Appearance, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { lightColors, darkColors, type ThemeColors } from '@/constants/theme';
@@ -17,7 +16,6 @@ type Scheme = 'light' | 'dark';
 type ThemeContextValue = {
   scheme: Scheme;
   colors: ThemeColors;
-  setScheme: (s: Scheme) => void;
   toggle: () => void;
 };
 
@@ -26,25 +24,27 @@ const STORAGE_KEY = 'color-scheme';
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const system = useColorScheme();
-  const [scheme, setSchemeState] = useState<Scheme>(system === 'dark' ? 'dark' : 'light');
+  const [scheme, setScheme] = useState<Scheme>(system === 'dark' ? 'dark' : 'light');
 
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEY).then((v) => {
-      if (v === 'light' || v === 'dark') setSchemeState(v);
+      if (v === 'light' || v === 'dark') setScheme(v);
     });
   }, []);
 
-  const setScheme = useCallback((s: Scheme) => {
-    setSchemeState(s);
-    AsyncStorage.setItem(STORAGE_KEY, s).catch(() => {});
-  }, []);
+  // System dialogs and pickers follow the app's theme, not the phone's.
+  useEffect(() => Appearance.setColorScheme(scheme), [scheme]);
 
-  const toggle = useCallback(() => setScheme(scheme === 'dark' ? 'light' : 'dark'), [scheme, setScheme]);
+  const toggle = () => {
+    const next = scheme === 'dark' ? 'light' : 'dark';
+    setScheme(next);
+    AsyncStorage.setItem(STORAGE_KEY, next).catch(() => {});
+  };
 
   const colors = scheme === 'dark' ? darkColors : lightColors;
 
   return (
-    <ThemeContext.Provider value={{ scheme, colors, setScheme, toggle }}>{children}</ThemeContext.Provider>
+    <ThemeContext.Provider value={{ scheme, colors, toggle }}>{children}</ThemeContext.Provider>
   );
 }
 
@@ -54,7 +54,6 @@ export function useTheme() {
   return ctx;
 }
 
-// Build themed StyleSheet from the live palette and return it alongside colors.
 export function useThemedStyles<T>(factory: (c: ThemeColors) => T) {
   const { colors } = useTheme();
   const styles = useMemo(() => factory(colors), [colors, factory]);

@@ -21,7 +21,7 @@ export function BrandHeader({ title, subtitle }: { title: string; subtitle?: str
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     wrap: {
-      paddingTop: 64,
+      paddingTop: spacing.lg,
       paddingBottom: spacing.sm,
       paddingHorizontal: spacing.lg,
       backgroundColor: colors.background,

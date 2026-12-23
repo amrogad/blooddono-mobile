@@ -15,7 +15,7 @@ export function BloodRoundel({
 }) {
   const { colors } = useTheme();
   const bg = variant === 'solid' ? colors.primary : variant === 'tint' ? colors.crimsonTint : colors.surface;
-  const fg = variant === 'solid' ? colors.onPrimary : variant === 'tint' ? colors.primary : colors.textBody;
+  const fg = variant === 'solid' ? colors.onPrimary : variant === 'tint' ? colors.primaryText : colors.textBody;
   return (
     <View
       style={[
