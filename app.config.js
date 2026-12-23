@@ -2,7 +2,7 @@ module.exports = {
   expo: {
     name: 'BloodDono',
     slug: 'blooddono-mobile',
-    version: '1.2.0',
+    version: '1.2.1',
     orientation: 'portrait',
     icon: './assets/images/icon.png',
     scheme: 'blooddono',
@@ -14,10 +14,10 @@ module.exports = {
         foregroundImage: './assets/images/android-icon-foreground.png',
       },
       predictiveBackGestureEnabled: false,
-    },
-    web: {
-      output: 'static',
-      favicon: './assets/images/favicon.png',
+      blockedPermissions: [
+        'android.permission.RECORD_AUDIO',
+        'android.permission.SYSTEM_ALERT_WINDOW',
+      ],
     },
     plugins: [
       'expo-router',
@@ -38,6 +38,7 @@ module.exports = {
         'expo-image-picker',
         {
           photosPermission: 'Allow BloodDono to access your photos to set a profile picture.',
+          microphonePermission: false,
         },
       ],
     ],

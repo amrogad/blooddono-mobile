@@ -45,6 +45,3 @@ yarn-error.*
 
 # local env (keys)
 .env
-
-# agent scratch
-.superpowers/
