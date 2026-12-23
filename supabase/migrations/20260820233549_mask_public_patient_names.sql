@@ -1,13 +1,4 @@
--- The pending-requests board is public by design: the home page hero, the
--- /blood-donation-request route and the login page all read it while signed
--- out, and that public discovery is the point of the product. But it was
--- returning the patient's full name next to their city and donation date to
--- anyone holding the anon key, which ships in the frontend bundle.
---
--- So the board stays public and the name gets masked to "Mona K." for signed-out
--- callers. Signed-in users still see the full name, which is what the card was
--- always showing. Not SECURITY DEFINER: it is a pure string function with no
--- table access, so it has nothing to elevate.
+-- Signed-out visitors can read the board, but see "Mona K." instead of the full name.
 create or replace function public.mask_recipient_name(full_name text)
 returns text
 language sql
@@ -52,10 +43,7 @@ as $$
   order by r.created_at desc;
 $$;
 
--- The detail view additionally returns hospital_name and full_address, which is
--- the patient's exact location. Both apps already gate this screen behind auth
--- (web wraps the route in PrivateRoute, mobile puts the whole app inside
--- Stack.Protected), so requiring a session here changes no working flow.
+-- The details include the hospital and address, so they need a session.
 create or replace function public.get_request_details(p_id uuid)
 returns table (
   id uuid,

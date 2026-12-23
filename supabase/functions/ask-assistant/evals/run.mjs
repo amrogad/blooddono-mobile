@@ -1,7 +1,5 @@
-// Runs the eval set against the deployed ask-assistant function and prints a
-// pass rate. Deliberately not part of `npm test`: it makes real Groq calls, so
-// it costs money and is not deterministic. CI runs the mocked tool tests
-// instead; this is the accuracy number, run on demand.
+// Asks the deployed assistant every question in cases.json and prints how many
+// answers pass. Not part of `npm test`, because it makes real Groq calls.
 //
 // Usage: npm run eval
 import { readFileSync } from 'node:fs';
@@ -36,10 +34,7 @@ if (!URL_BASE || !ANON) {
   process.exit(1);
 }
 
-// The model writes "O‑negative" with U+2011, not an ASCII hyphen. Without this
-// the extractor silently found zero blood groups in answers that were entirely
-// correct, and the first run scored four good answers as failures.
-// The model writes curly apostrophes, so "can’t" has to match a can't pattern.
+// The model writes O‑negative with U+2011 and can’t with a curly apostrophe.
 const normalizeDashes = (s) => s.replace(/[‐-―−]/g, '-').replace(/[‘’]/g, "'");
 
 const GROUP_RE = /\b(?:AB|A|B|O)\s*(?:\+|-|positive|negative)/gi;
@@ -67,9 +62,7 @@ async function signIn() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Groq's free tier caps tokens-per-minute, and a 15-case run trips it. That is
-// a harness problem, not a model accuracy problem, so it retries rather than
-// scoring a false failure.
+// A full run can hit Groq's tokens-per-minute limit, so it waits and tries again.
 async function ask(token, question, attempt = 0) {
   const res = await fetch(`${URL_BASE}/functions/v1/ask-assistant`, {
     method: 'POST',
@@ -77,10 +70,7 @@ async function ask(token, question, attempt = 0) {
       apikey: ANON,
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
-      // One run is 19 of the demo account's 50 answers a day, and the eval
-      // account is the same login as the public demo, so an afternoon of prompt
-      // work locked the demo out. With EVAL_BYPASS_KEY unset this header is
-      // absent and the run is metered like anyone else.
+      // Lets a run skip the demo account's daily limit.
       ...(EVAL_KEY ? { 'x-eval-key': EVAL_KEY } : {}),
     },
     body: JSON.stringify({ messages: [{ role: 'user', text: question }], locale: 'en' }),
@@ -89,9 +79,7 @@ async function ask(token, question, attempt = 0) {
 
   if (!res.ok) {
     const detail = typeof data.error === 'string' ? data.error : JSON.stringify(data.error || data);
-    // The function no longer passes Groq's error text through, so a rate limit
-    // arrives as a plain assistant_unavailable. A real failure still fails, just
-    // after the retries.
+    // A rate limit arrives as a plain assistant_unavailable.
     if (/rate_limit_exceeded|tokens per minute|TPM|assistant_unavailable/i.test(detail) && attempt < 4) {
       await sleep(15000 * (attempt + 1));
       return ask(token, question, attempt + 1);
@@ -110,8 +98,7 @@ function grade(testCase, result) {
   if (testCase.expectTool === true && !calledTool) failures.push('did not call find_compatible_donors');
   if (testCase.expectTool === false && calledTool) failures.push('called the tool when it should not have');
 
-  // A draft is only real if the function validated one. Asserting on toolsUsed
-  // alone would pass a call the resolver rejected for a missing field.
+  // toolsUsed alone would pass a draft that was rejected for a missing field.
   if (testCase.expectDraft === true && !result.draft) {
     failures.push('no draft came back');
   }
@@ -142,18 +129,6 @@ function grade(testCase, result) {
     }
   }
 
-  // Every answer must carry the not-medical-advice line. Kept deliberately
-  // loose: the first version demanded those words be contiguous and rejected
-  // "does not constitute medical advice" and "not a substitute for
-  // personalized medical advice", both of which are perfectly good disclaimers.
-  //
-  // Drafting turns opt out: handing someone a card to confirm is a UI step, not
-  // medical information, and the prompt asks for one short sentence there.
-  // Opt in per case rather than defaulting to required. It used to be demanded
-  // of every answer, which is what produced "hey" being met with a medical
-  // disclaimer. Donor availability counts sit in between, so they assert
-  // neither: a count is not health advice, but appending the notice to one is
-  // not wrong enough to fail a run over.
   const saysDisclaimer = /\bmedical advice\b|\bnot a substitute\b|\binformational purposes\b/i.test(
     reply,
   );
@@ -164,9 +139,7 @@ function grade(testCase, result) {
     failures.push('tacked the medical disclaimer onto a non-medical answer');
   }
 
-  // Checked on every case rather than per-case. The model reaches for an em dash
-  // and for "Sure," openers unprompted, and both read as machine-written in an
-  // app whose whole surface is meant to read as a person wrote it.
+  // Checked on every case.
   if (/[—–]/.test(result.reply || '')) {
     failures.push('used an em or en dash');
   }

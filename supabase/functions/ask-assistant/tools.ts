@@ -1,16 +1,10 @@
-// Kept free of imports on purpose: index.ts runs on Deno, but the tests run on
-// Jest in this repo. No dependencies means both can load this file as-is.
+// No imports: index.ts runs on Deno and the tests run on Jest.
 
 export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
-// Recipient group -> donor groups that can safely give to them. Mirrors the
-// backend compatible_donor_types RPC and the web app's CAN_RECEIVE_FROM map.
-//
-// This is handed to the model in the system prompt rather than left to its
-// training data. The eval set caught gpt-oss-20b answering that only A+ and O+
-// can donate to A+, silently dropping A- and O- — under-reporting compatible
-// donors in an app whose whole job is finding them. The app already knows this
-// table authoritatively, so there is no reason to make the model recall it.
+// Patient's group to the donor groups that are safe for them. The same table as
+// compatible_donor_types in the database. It goes into the prompt, because the
+// model left out groups when it answered from memory.
 export const CAN_RECEIVE_FROM: Record<string, string[]> = {
   'O-': ['O-'],
   'O+': ['O-', 'O+'],
@@ -22,23 +16,16 @@ export const CAN_RECEIVE_FROM: Record<string, string[]> = {
   'AB+': ['O-', 'O+', 'A-', 'A+', 'B-', 'B+', 'AB-', 'AB+'],
 };
 
-// The prompt asks the model not to use em dashes and it mostly complies, then
-// slips one into "Just a reminder—this is informational only". It is the single
-// clearest sign a machine wrote the text, so it gets enforced here rather than
-// left to the model's good intentions.
-export function stripAiDashes(text: string, locale = 'en'): string {
+export function stripDashes(text: string, locale = 'en'): string {
   const comma = locale === 'ar' ? '، ' : ', ';
   return text
-    // A dash between two numbers is a range, "4-6 weeks", not an aside. Turning
-    // that one into a comma would say something different and wrong.
+    // A dash between two numbers is a range, like "4-6 weeks".
     .replace(/(\d)\s*[—–]\s*(\d)/g, '$1-$2')
     .replace(/\s*[—–]\s*/g, comma);
 }
 
-// Both prompts forbid opening with "Sure", and replies still began "Sure!",
-// "Sure thing!" and "Sure, to set up a request..." in live runs. Same call as
-// the dashes: enforced here. Only a filler word followed by punctuation goes,
-// so "Of course you can donate" keeps its meaning.
+// Only a filler word followed by punctuation goes, so "Of course you can donate"
+// keeps its meaning.
 const OPENER = /^\s*(?:sure(?: thing)?|certainly|of course|absolutely|بالتأكيد|بالطبع)\s*[!.,،:]+\s*/i;
 
 export function stripOpener(text: string): string {
@@ -47,20 +34,22 @@ export function stripOpener(text: string): string {
   return rest === text ? text : rest.charAt(0).toUpperCase() + rest.slice(1);
 }
 
-// Matches the closing sentence only, in either language. The Arabic question
-// mark is its own character, so leaving it out of the sentence boundary made
-// this swallow the sentence before the disclaimer as well.
-// The word boundaries wrap only the Latin phrases: \b is defined on ASCII word
-// characters, so \bنصيحة طبية\b never matches anything at all.
-const DISCLAIMER_SENTENCE =
-  /\s*[^.!?؟]*(?:\b(?:medical advice|informational only|not a substitute)\b|نصيحة طبية|للعلم فقط)[^.!?؟]*[.!?؟]*\s*$/i;
+// Both apps show a permanent "not medical advice" line under the chat, so a reply
+// that repeats it loses that sentence. Advice to see a doctor stays.
+const DISCLAIMER = [
+  String.raw`\b(?:not|isn['’]t|doesn['’]t)\s+(?:(?:constitute|intended|meant|as|to|be|provide|replace|personal|personalized|professional|a|an|any)\s+)*medical advice\b`,
+  String.raw`\bsubstitute for (?:\w+\s+)*medical advice\b`,
+  String.raw`\binformational (?:purposes )?only\b`,
+  String.raw`(?:ليست?|لا\s+(?:تعد|يعد|تُعد|يُعد|تعتبر|يعتبر))\s+(?:بديل\S*\s+عن\s+)?(?:ال)?نصيحة (?:ال)?طبية`,
+  'للعلم فقط',
+].join('|');
 
-// The app carries a permanent "informational only, not medical advice" line
-// under the chat in both apps, so the assistant never repeats it inline. The
-// model still volunteers one now and then, so it is stripped off the tail of
-// every reply rather than trusted to stay away.
-// It also opens replies with one now and then: "I'm not a medical
-// professional, but most guidelines say...".
+const DISCLAIMER_SENTENCE = new RegExp(
+  String.raw`\s*[^.!?؟]*(?:${DISCLAIMER})[^.!?؟]*[.!?؟]*\s*$`,
+  'i',
+);
+
+// The same thing said first: "I'm not a doctor, but...".
 const DISCLAIMER_OPENER =
   /^\s*(?:(?:I['’]m|I am) not a (?:doctor|medical professional|medical expert|healthcare professional)|(?:أنا\s+)?لست\s+طبيب\S*)\s*[,،.!]?\s*(?:(?:but|however|ولكن|لكن)\s*[,،]?\s*)?/i;
 
@@ -68,7 +57,7 @@ export function stripDisclaimer(text: string): string {
   let stripped = text.replace(DISCLAIMER_SENTENCE, '').trim();
   const rest = stripped.replace(DISCLAIMER_OPENER, '');
   if (rest !== stripped) stripped = rest.charAt(0).toUpperCase() + rest.slice(1);
-  // If the disclaimer was the entire reply there is nothing to show instead.
+  // Nothing else to show if that was the whole reply.
   return stripped || text;
 }
 
@@ -86,11 +75,8 @@ export type Profile = {
 
 export type DonorRow = { blood_group: string };
 
-// Every argument also takes null. Asked to start a request, the model sometimes
-// calls the draft tool with each field set to null for "not told yet". Groq
-// checks arguments against the schema before this function sees them and
-// refused the whole request with a 400, so the user got "Something went wrong"
-// instead of the list of details to give. Null is read as missing either way.
+// The model sends null for a detail it has not been told, and Groq rejects the
+// request unless the schema allows it.
 const OPTIONAL_TEXT = ['string', 'null'];
 
 export const DRAFT_REQUEST_TOOL = {
@@ -111,12 +97,8 @@ export const DRAFT_REQUEST_TOOL = {
           type: OPTIONAL_TEXT,
           description: 'Name of the patient who needs the blood.',
         },
-        // Deliberately not an enum, unlike the donor lookup. This tool is built
-        // to be called with gaps so the missing fields come back as a question,
-        // and a model with no blood group to give sends "". Groq validates enums
-        // itself and 400s the whole request over that, so the user got an error
-        // instead of being asked which group. resolveDraftArgs checks the value
-        // against BLOOD_GROUPS anyway, so nothing invalid reaches the card.
+        // Not an enum: the model sends "" when it has not been told the group, and Groq
+        // would reject that. resolveDraftArgs checks the value.
         bloodGroup: {
           type: OPTIONAL_TEXT,
           description:
@@ -144,10 +126,6 @@ export const DRAFT_REQUEST_TOOL = {
             "against today's date given in your instructions.",
         },
         time: { type: OPTIONAL_TEXT, description: 'Time needed as HH:MM on a 24-hour clock.' },
-        // Left to the model to write and it would ask for a note the user had
-        // already given, in different words, roughly half the time. Summarising
-        // what they said is not inventing anything; asking again is just a turn
-        // wasted on somebody in a hurry.
         message: {
           type: OPTIONAL_TEXT,
           description:
@@ -195,19 +173,13 @@ export const TOOLS = [
   },
 ];
 
-// Drafting is only offered to someone who could post the request through the
-// form anyway. A signed-out visitor or a volunteer never sees the tool exist,
-// so the model cannot offer them something the database would refuse.
+// Signed-out visitors cannot post, so the model never sees the drafting tool.
 export function toolsFor(canCreateRequests: boolean) {
   return canCreateRequests ? [...TOOLS, DRAFT_REQUEST_TOOL] : TOOLS;
 }
 
-// Generated from the same governorates/cities data both apps ship. The donor
-// search needs all three of blood group, governorate and city, but a person
-// says "I'm in Nasr City", not "Nasr City, Cairo". Without this the model kept
-// calling the tool with the governorate missing and having to ask a follow-up
-// question it already had the answer to. Every city name here is unique across
-// the 27 governorates, so the lookup is unambiguous.
+// People say "Nasr City", not "Nasr City, Cairo". City names are unique across the
+// 27 governorates, so the city is enough.
 export const CITY_TO_GOVERNORATE: Record<string, string> = {
   '10th of Ramadan': 'Sharqia',
   '6th of October': 'Giza',
@@ -358,9 +330,7 @@ export type ResolvedArgs =
   | { ok: true; bloodGroup: string; governorate: string; city: string }
   | { ok: false; missing: string[] };
 
-// The model may supply any subset of these, so anything it leaves out falls back
-// to the caller's own profile. The profile is read server-side from the session,
-// never taken from the request body.
+// Anything the model leaves out comes from the caller's own profile.
 export function resolveDonorArgs(
   args: Partial<Record<'bloodGroup' | 'governorate' | 'city', unknown>>,
   profile: Profile | null,
@@ -373,12 +343,7 @@ export function resolveDonorArgs(
   const bloodGroup = pick(args.bloodGroup, profile?.blood_group);
   const namedCity = pick(args.city, null);
   const city = namedCity || pick(null, profile?.city);
-  // An explicit city decides the governorate, ahead of the one on the profile.
-  // The other order looked reasonable and was wrong: asking about Tanta from a
-  // profile that says Cairo searched "Tanta, Cairo", which matches nobody, and
-  // the assistant reported no donors instead of saying it could not tell.
-  // Falls back to deriving from the profile city so a caller who named neither
-  // is not asked for something already known.
+  // A city the user named decides the governorate, ahead of the profile.
   const governorate =
     pick(args.governorate, null) ||
     (namedCity ? governorateForCity(namedCity) : '') ||
@@ -394,9 +359,7 @@ export function resolveDonorArgs(
   return { ok: true, bloodGroup, governorate, city };
 }
 
-// Shaped as the request columns so the client can spread it straight into an
-// insert. requester_id is deliberately absent: it defaults to auth.uid() and the
-// insert policy checks it, so the draft has no say in who owns the row.
+// Same names as the request columns. No requester_id: the database sets it.
 export type RequestDraft = {
   recipient_name: string;
   blood_group: string;
@@ -423,8 +386,7 @@ const CAPS = {
 const text = (value: unknown, cap: number) =>
   typeof value === 'string' ? value.trim().slice(0, cap) : '';
 
-// A calendar day, not a date the model made up in another format. Round-tripping
-// through Date is what rejects 2026-02-31, which the regex alone would accept.
+// The round trip through Date rejects days like 2026-02-31.
 function isoDate(value: unknown): string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.trim())) return '';
   const day = value.trim();
@@ -432,9 +394,7 @@ function isoDate(value: unknown): string {
   return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== day ? '' : day;
 }
 
-// Postgres stores a `time` column, so seconds are accepted and dropped rather
-// than rejected. "2:30 PM" is refused outright: guessing whether the model meant
-// 02:30 or 14:30 on a hospital appointment is not a guess worth making.
+// "2:30 PM" is refused, because guessing wrong would move a hospital appointment.
 function clockTime(value: unknown): string {
   if (typeof value !== 'string') return '';
   return /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(value.trim())
@@ -453,9 +413,7 @@ type DraftArgKey =
   | 'time'
   | 'message';
 
-// `today` is passed in rather than read from the clock so the rule stays
-// testable and so the caller decides the timezone. Egypt, not UTC: for two hours
-// every night those disagree about what "tomorrow" means.
+// today is passed in so the caller decides the timezone.
 export function resolveDraftArgs(
   args: Partial<Record<DraftArgKey, unknown>>,
   profile: Profile | null,
@@ -466,15 +424,12 @@ export function resolveDraftArgs(
   const address = text(args.address, CAPS.address);
   const message = text(args.message, CAPS.message);
 
-  // No fallback to the profile. The requester is not the patient, and defaulting
-  // to the account holder's group would put a wrong blood type on a real request.
+  // Never the profile's group: the requester is not the patient.
   const claimedGroup = text(args.bloodGroup, 8).toUpperCase();
   const bloodGroup = BLOOD_GROUPS.includes(claimedGroup) ? claimedGroup : '';
 
   const namedCity = text(args.city, 80);
   const city = namedCity || text(profile?.city, 80);
-  // An explicit city wins over the profile governorate. Inheriting it instead
-  // would file a Tanta hospital under Cairo for anyone whose profile says Cairo.
   const governorate =
     text(args.governorate, 80) ||
     (namedCity ? governorateForCity(namedCity) : '') ||
@@ -491,8 +446,6 @@ export function resolveDraftArgs(
   if (!governorate) missing.push('governorate');
   if (!city) missing.push('city');
   if (!address) missing.push('address');
-  // A date already past is as useless as no date: the request would land in the
-  // list already expired, so it goes back as something to ask about.
   if (!date || date < today) missing.push('date');
   if (!time) missing.push('time');
   if (!message) missing.push('message');
@@ -513,22 +466,14 @@ export function resolveDraftArgs(
   return {
     ok: true,
     draft,
-    // Facts only. This started out carrying its own instructions, along the
-    // lines of "tell them to check it and press Confirm, in one short sentence",
-    // and the model read that as text to repeat: users were shown the
-    // instruction verbatim, stage directions and all. Anything addressed to the
-    // model belongs in a system message, where it cannot be mistaken for
-    // something to say out loud. The card already renders every field, so there
-    // is nothing here for the model to transcribe.
+    // Facts only. The model repeats anything here that reads like an instruction.
     summary:
       `A draft card for ${recipientName} (${bloodGroup}, ${hospitalName}, ${city}, ` +
       `${date} at ${time}) is now on the user's screen. Nothing has been saved.`,
   };
 }
 
-// Aggregates before the result ever reaches Groq. search_donors returns
-// display_name and photo_url, and none of that should leave our infrastructure
-// for a third-party model just to answer "how many donors are near me".
+// Only counts reach Groq, never donor names or photos.
 export function summarizeDonors(rows: DonorRow[], where: { bloodGroup: string; governorate: string; city: string }) {
   const byBloodGroup: Record<string, number> = {};
   for (const row of rows) {
@@ -536,12 +481,7 @@ export function summarizeDonors(rows: DonorRow[], where: { bloodGroup: string; g
     byBloodGroup[row.blood_group] = (byBloodGroup[row.blood_group] ?? 0) + 1;
   }
 
-  // The counts are also rendered here as one ready-to-quote line. Asked to read
-  // them out of the JSON object instead, gpt-oss-20b transcribed the breakdown
-  // wrong: for a real A+ lookup in Nasr City it reported 2 O+ donors where the
-  // table held 1, while getting the total right. Over-reporting one group is the
-  // same class of error as the A+ compatibility bug the evals caught, so the
-  // model is given a string to repeat rather than numbers to copy.
+  // A finished sentence, because the model miscounts when it reads the object.
   const breakdown = Object.entries(byBloodGroup)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([group, count]) => `${count} ${group}`)

@@ -6,7 +6,7 @@ import {
   governorateForCity,
   resolveDonorArgs,
   resolveDraftArgs,
-  stripAiDashes,
+  stripDashes,
   stripDisclaimer,
   stripOpener,
   summarizeDonors,
@@ -101,7 +101,6 @@ describe('stripDisclaimer', () => {
     ).toBe('You should wait four weeks.');
   });
 
-  // A live reply to "Can I donate blood while I am pregnant?"
   it('removes an opening "I am not a medical professional" clause', () => {
     expect(
       stripDisclaimer(
@@ -119,6 +118,25 @@ describe('stripDisclaimer', () => {
     );
   });
 
+  it.each([
+    'Rest for ten minutes. If the bleeding does not stop, get medical advice.',
+    'You can donate after four weeks. Ask for medical advice if the fever comes back.',
+    'Iron tablets are not a substitute for a proper meal.',
+    'اشرب الماء جيدًا. إذا استمر الدوار فاطلب نصيحة طبية.',
+  ])('keeps advice that points to a doctor: %s', (reply) => {
+    expect(stripDisclaimer(reply)).toBe(reply);
+  });
+
+  it.each([
+    'This does not constitute medical advice.',
+    'This information isn’t a substitute for professional medical advice.',
+    'This is for informational purposes only.',
+    'هذا لا يعد نصيحة طبية.',
+    'هذه المعلومات ليست بديلًا عن النصيحة الطبية.',
+  ])('removes the other ways of saying it: %s', (disclaimer) => {
+    expect(stripDisclaimer(`Eat first. ${disclaimer}`)).toBe('Eat first.');
+  });
+
   it('keeps a sentence that only mentions a doctor', () => {
     const clean = 'It is best to talk with your doctor to be sure.';
     expect(stripDisclaimer(clean)).toBe(clean);
@@ -126,8 +144,7 @@ describe('stripDisclaimer', () => {
 });
 
 describe('stripOpener', () => {
-  // Real openers from live replies, all given after the prompt had already
-  // said never to start with "Sure".
+  // Openers from live replies.
   it('drops the filler word and starts on the real sentence', () => {
     expect(stripOpener('Sure, to set up a request I need a few details.')).toBe(
       'To set up a request I need a few details.',
@@ -161,38 +178,37 @@ describe('stripOpener', () => {
   });
 });
 
-describe('stripAiDashes', () => {
-  // The real reply that prompted this, from a live run against the deployed
-  // function after the prompt had already been told not to use em dashes.
+describe('stripDashes', () => {
+  // From a live reply.
   it('turns the aside dash the model keeps reaching for into a comma', () => {
     expect(
-      stripAiDashes('Just a reminder—this is informational only and not medical advice.'),
+      stripDashes('Just a reminder—this is informational only and not medical advice.'),
     ).toBe('Just a reminder, this is informational only and not medical advice.');
   });
 
   it('leaves a number range as a range instead of saying something else', () => {
-    expect(stripAiDashes('Wait 4–6 weeks after a tattoo.')).toBe(
+    expect(stripDashes('Wait 4–6 weeks after a tattoo.')).toBe(
       'Wait 4-6 weeks after a tattoo.',
     );
-    expect(stripAiDashes('Between 18 — 65 years old.')).toBe('Between 18-65 years old.');
+    expect(stripDashes('Between 18 — 65 years old.')).toBe('Between 18-65 years old.');
   });
 
   it('handles en dashes and spaced dashes the same way', () => {
-    expect(stripAiDashes('Eat first – it helps.')).toBe('Eat first, it helps.');
-    expect(stripAiDashes('Eat first — it helps.')).toBe('Eat first, it helps.');
+    expect(stripDashes('Eat first – it helps.')).toBe('Eat first, it helps.');
+    expect(stripDashes('Eat first — it helps.')).toBe('Eat first, it helps.');
   });
 
   it('uses an Arabic comma when the reply is Arabic', () => {
-    expect(stripAiDashes('تذكير—هذه معلومات فقط', 'ar')).toBe('تذكير، هذه معلومات فقط');
+    expect(stripDashes('تذكير—هذه معلومات فقط', 'ar')).toBe('تذكير، هذه معلومات فقط');
   });
 
   it('leaves text without dashes untouched', () => {
     const clean = 'Hello! How can I help you with blood donation today?';
-    expect(stripAiDashes(clean)).toBe(clean);
+    expect(stripDashes(clean)).toBe(clean);
   });
 
   it('does not touch ordinary hyphens, which blood groups depend on', () => {
-    expect(stripAiDashes('O- can donate to A-, B- and AB-.')).toBe(
+    expect(stripDashes('O- can donate to A-, B- and AB-.')).toBe(
       'O- can donate to A-, B- and AB-.',
     );
   });
@@ -207,12 +223,8 @@ describe('draft_donation_request tool schema', () => {
     expect(tool.description).toMatch(/confirm/i);
   });
 
-  // Regression: this used to be an enum like the donor lookup's. Groq validates
-  // enums before the function ever runs, so when the model called the tool with
-  // bloodGroup "" to say it had not been told one, Groq 400d the whole request
-  // and the user saw an error instead of being asked. The eight groups are named
-  // in the description instead, and resolveDraftArgs is what actually enforces
-  // them.
+  // Groq rejects a value outside an enum before the function runs, so the groups
+  // are named in the description instead.
   it('names the blood groups without constraining them, so a partial call survives', () => {
     expect(tool.parameters.properties.bloodGroup.enum).toBeUndefined();
     for (const group of ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']) {
@@ -224,10 +236,6 @@ describe('draft_donation_request tool schema', () => {
     expect(tool.parameters.required).toEqual([]);
   });
 
-  // Regression, same failure as the enum one above: asked "I want to create a
-  // blood donation request", the model called this with every argument null.
-  // Groq checked that against type "string", refused the whole request, and the
-  // user got "Something went wrong" instead of the list of details to give.
   it('lets the model send null for every detail it has not been told yet', () => {
     for (const prop of Object.values(tool.parameters.properties)) {
       expect(prop.type).toEqual(['string', 'null']);
@@ -298,8 +306,6 @@ describe('resolveDraftArgs', () => {
     });
   });
 
-  // The requester is not the patient. Defaulting the patient's group to the
-  // account holder's would put a wrong blood type on a real request.
   it('never falls back to the requester own blood group', () => {
     const { bloodGroup, ...noGroup } = complete;
     expect(resolveDraftArgs(noGroup, profile, today)).toEqual({
@@ -321,9 +327,6 @@ describe('resolveDraftArgs', () => {
     });
   });
 
-  // Both resolvers now agree that an explicit city decides the governorate.
-  // resolveDonorArgs used to disagree, which is the bug that made asking about
-  // another city return nobody.
   it('derives the governorate from an explicit city instead of inheriting the profile', () => {
     const result = resolveDraftArgs({ ...complete, city: 'Tanta' }, profile, today);
     expect(result).toMatchObject({
@@ -361,8 +364,6 @@ describe('resolveDraftArgs', () => {
     });
   });
 
-  // The model has no clock. Told the wrong date it will happily draft one, and a
-  // request in the past is invisible in a list sorted by urgency.
   it('refuses a date in the past', () => {
     const result = resolveDraftArgs({ ...complete, date: '2026-08-21' }, profile, today);
     expect(result).toEqual({ ok: false, missing: ['date'] });
@@ -432,10 +433,6 @@ describe('resolveDraftArgs', () => {
     ]);
   });
 
-  // Regression: the summary used to carry its own stage directions ("tell them
-  // to check it and press Confirm, in one short sentence"), and the model read
-  // that as a line to repeat, so users were shown the instruction word for word.
-  // Anything meant for the model lives in a system message now; this is facts.
   it('states what happened without telling the model what to say', () => {
     const result = resolveDraftArgs(complete, profile, today);
     expect(result.ok).toBe(true);
@@ -467,10 +464,6 @@ describe('resolveDonorArgs', () => {
     });
   });
 
-  // Regression: this used to expect Cairo, because the profile governorate was
-  // picked ahead of the one derived from the city the user actually named. The
-  // query then ran as "Giza, Cairo" and matched nobody, so asking about another
-  // city reported no donors rather than the donors who are there.
   it('takes the governorate from the city the user named, not the profile', () => {
     expect(resolveDonorArgs({ bloodGroup: 'O-', city: 'Giza City' }, profile)).toEqual({
       ok: true,
@@ -553,8 +546,6 @@ describe('summarizeDonors', () => {
     expect(summarizeDonors([], where)).toMatchObject({ totalDonors: 0, byBloodGroup: {} });
   });
 
-  // Regression: the model was handed byBloodGroup as an object and reported 2 O+
-  // donors where the query returned 1. It gets a finished sentence now.
   it('renders a summary line whose counts match the rows exactly', () => {
     const rows = [
       { blood_group: 'O-' },
@@ -576,7 +567,6 @@ describe('summarizeDonors', () => {
     );
   });
 
-  // The whole point of aggregating before the result reaches Groq.
   it('drops donor identities so no PII reaches the model provider', () => {
     const rows = [
       { blood_group: 'O-', display_name: 'Real Person', photo_url: 'https://x/y.png', id: 'uuid-1' },

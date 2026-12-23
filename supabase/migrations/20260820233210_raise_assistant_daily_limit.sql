@@ -1,6 +1,4 @@
--- 20 a day was tight: one full eval run is 15 cases against the demo donor
--- account, leaving five for anything else. 50 keeps the spend cap meaningful
--- while letting the eval suite run without tripping it.
+-- Raise the daily limit from 20 to 50.
 create or replace function public.bump_assistant_usage()
 returns table (allowed boolean, used integer, daily_limit integer)
 language plpgsql

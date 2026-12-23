@@ -13,9 +13,7 @@ create policy "Users read own assistant usage"
   to authenticated
   using ((select auth.uid()) = user_id);
 
--- Counts one assistant request against the caller's daily quota and reports
--- whether it is still under the cap. No insert or update policy exists on the
--- table, so this function is the only way rows are written.
+-- Counts one assistant request against the caller's daily limit.
 create function public.bump_assistant_usage()
 returns table (allowed boolean, used integer, daily_limit integer)
 language plpgsql
